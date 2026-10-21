@@ -1,6 +1,7 @@
 import axios from 'axios'
+import { apiBaseUrl } from '../config/runtime'
 
-const BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+const BASE = apiBaseUrl
 
 const api = axios.create({ baseURL: BASE, withCredentials: true, timeout: 20000 })
 

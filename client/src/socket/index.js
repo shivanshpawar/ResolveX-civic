@@ -1,10 +1,11 @@
 import { io } from 'socket.io-client'
+import { socketUrl } from '../config/runtime'
 
 let socket = null
 
 export const getSocket = () => {
   if (!socket)
-    socket = io(import.meta.env.VITE_SOCKET_URL || '', {
+    socket = io(socketUrl, {
       withCredentials: true,
       autoConnect: false,
       reconnectionAttempts: 5,

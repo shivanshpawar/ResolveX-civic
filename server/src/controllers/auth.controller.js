@@ -11,6 +11,7 @@ const isProd = env.nodeEnv === 'production'
 function tokenCookieOptions(maxAgeSec) {
   return {
     httpOnly: true,
+    path: '/',
     sameSite: env.cookieSameSite,
     secure: isProd || env.cookieSameSite === 'none',
     ...(maxAgeSec ? { maxAge: maxAgeSec * 1000 } : {}),
