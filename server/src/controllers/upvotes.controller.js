@@ -17,7 +17,7 @@ export const toggleUpvote = asyncHandler(async (req, res) => {
     const updated = await Issue.findByIdAndUpdate(
       issue._id,
       { $inc: { upvotes: -1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
     const count = Math.max(0, updated?.upvotes ?? 0)
     if (io)
@@ -26,7 +26,11 @@ export const toggleUpvote = asyncHandler(async (req, res) => {
   }
 
   await Upvote.create({ issueId: issue._id, userId: req.user._id })
-  const updated = await Issue.findByIdAndUpdate(issue._id, { $inc: { upvotes: 1 } }, { new: true })
+  const updated = await Issue.findByIdAndUpdate(
+    issue._id,
+    { $inc: { upvotes: 1 } },
+    { returnDocument: 'after' },
+  )
   const count = updated?.upvotes ?? issue.upvotes + 1
 
   if (issue.reportedBy.toString() !== req.user._id.toString()) {

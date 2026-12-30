@@ -4,7 +4,7 @@ const objectIdRegex = /^[0-9a-fA-F]{24}$/
 
 export const createCommentSchema = z.object({
   body: z.object({
-    text: z.string().min(1).max(1000),
+    text: z.string().trim().min(1).max(1000),
     parentId: z.string().regex(objectIdRegex).nullable().optional(),
   }),
   params: z.object({
@@ -15,7 +15,7 @@ export const createCommentSchema = z.object({
 
 export const updateCommentSchema = z.object({
   body: z.object({
-    text: z.string().min(1).max(1000),
+    text: z.string().trim().min(1).max(1000),
   }),
   params: z.object({
     id: z.string().regex(objectIdRegex),

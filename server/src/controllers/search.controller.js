@@ -12,7 +12,7 @@ export const searchIssues = asyncHandler(async (req, res) => {
     endDate,
     page = '1',
     limit = '20',
-  } = req.query
+  } = req.validated.query
 
   const safePage = Math.max(1, Number(page))
   const safeLimit = Math.min(100, Math.max(1, Number(limit)))
@@ -52,7 +52,7 @@ export const searchIssues = asyncHandler(async (req, res) => {
 })
 
 export const searchSuggestions = asyncHandler(async (req, res) => {
-  const { q = '' } = req.query
+  const { q = '' } = req.validated.query
   if (!q.trim()) return res.json({ success: true, data: [] })
   const matches = await Issue.find({ $text: { $search: q } })
     .limit(5)

@@ -26,8 +26,14 @@ const issueSchema = new mongoose.Schema(
     latitude: { type: Number, default: null },
     longitude: { type: Number, default: null },
     locationGeo: {
-      type: { type: String, enum: ['Point'], default: 'Point' },
-      coordinates: { type: [Number], default: [0, 0] },
+      type: new mongoose.Schema(
+        {
+          type: { type: String, enum: ['Point'], required: true },
+          coordinates: { type: [Number], required: true },
+        },
+        { _id: false },
+      ),
+      default: undefined,
     },
     reportedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     images: { type: [issueImageSchema], default: [] },
@@ -43,5 +49,8 @@ const issueSchema = new mongoose.Schema(
 
 issueSchema.index({ title: 'text', description: 'text', location: 'text' })
 issueSchema.index({ locationGeo: '2dsphere' })
+issueSchema.index({ createdAt: -1 })
+issueSchema.index({ status: 1, createdAt: -1 })
+issueSchema.index({ upvotes: -1, createdAt: -1 })
 
 export default mongoose.model('Issue', issueSchema)

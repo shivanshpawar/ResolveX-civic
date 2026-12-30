@@ -5,21 +5,67 @@ import rateLimit from 'express-rate-limit'
 import mongoSanitize from 'express-mongo-sanitize'
 import hpp from 'hpp'
 import env from '../config/env.js'
+import ApiError from '../utils/ApiError.js'
 
 const allowedOrigins = new Set(env.clientOrigins)
 
 export const commonMiddlewares = [
-  helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }),
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        'connect-src': ["'self'", env.clientUrl.replace(/^http/, 'ws')],
+        'img-src': [
+          "'self'",
+          'data:',
+          'blob:',
+          'https://tile.openstreetmap.org',
+          ...(env.imagekitUrlEndpoint ? [new URL(env.imagekitUrlEndpoint).origin] : []),
+        ],
+        'media-src': ["'self'", 'blob:'],
+        'frame-ancestors': ["'none'"],
+        'upgrade-insecure-requests': env.clientUrl.startsWith('https:') ? [] : null,
+      },
+    },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    crossOriginEmbedderPolicy: false,
+  }),
+  morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'),
+]
+
+export const apiMiddlewares = [
+  (_req, res, next) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' })
+    next()
+  },
   cors({
     origin: (origin, cb) => {
       // Allow requests with no origin (mobile apps, curl, server-to-server)
       if (!origin) return cb(null, true)
       if (allowedOrigins.has(origin)) return cb(null, true)
-      return cb(new Error(`CORS: origin ${origin} not allowed`))
+      return cb(new ApiError(403, 'Origin not allowed'))
     },
     credentials: true,
   }),
-  morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'),
+  (req, res, next) => {
+    if (
+      env.cookieSameSite === 'none' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+      !req.headers.origin &&
+      (req.cookies.accessToken || req.cookies.refreshToken)
+    ) {
+      return next(new ApiError(403, 'Origin required'))
+    }
+    next()
+  },
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    skip: (req) => !['/v1/auth/login', '/v1/auth/register'].includes(req.path),
+    message: { success: false, message: 'Too many sign-in attempts. Try again later.' },
+  }),
   mongoSanitize(),
   hpp(),
   rateLimit({
@@ -27,6 +73,7 @@ export const commonMiddlewares = [
     max: 500,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) => req.path.startsWith('/api/v1/analytics'), // public analytics not rate-limited
+    skip: (req) => ['/v1/health', '/v1/ready'].includes(req.path),
+    message: { success: false, message: 'Too many requests. Please try again later.' },
   }),
 ]

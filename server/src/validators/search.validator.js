@@ -12,8 +12,8 @@ export const searchQuerySchema = z.object({
     sort: z.enum(['relevance', 'newest', 'oldest', 'upvotes']).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: z.coerce.number().int().positive().max(1000000).optional(),
+    limit: z.coerce.number().int().positive().max(100).optional(),
   }),
 })
 

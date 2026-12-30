@@ -17,11 +17,10 @@ const notificationSchema = new mongoose.Schema(
 )
 
 // When marked read, set expiry to 24h from now
-notificationSchema.pre('save', function (next) {
+notificationSchema.pre('save', function () {
   if (this.isModified('read') && this.read && !this.expiresAt) {
     this.expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
   }
-  next()
 })
 
 export default mongoose.model('Notification', notificationSchema)

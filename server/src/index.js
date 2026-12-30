@@ -1,24 +1,17 @@
 import http from 'node:http'
-import { Server } from 'socket.io'
+import mongoose from 'mongoose'
 import app from './app.js'
 import env, { assertRequiredEnv } from './config/env.js'
 import { connectDb } from './config/db.js'
-import { setupSocket } from './socket/index.js'
+import { initSocket } from './socket/index.js'
 
 async function bootstrap() {
   assertRequiredEnv()
   await connectDb(env.mongodbUri)
 
   const server = http.createServer(app)
-  const io = new Server(server, {
-    cors: {
-      origin: env.clientOrigins,
-      credentials: true,
-    },
-  })
+  const io = initSocket(server, env.clientOrigins)
   app.set('io', io)
-
-  setupSocket(io)
 
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
@@ -31,6 +24,23 @@ async function bootstrap() {
   server.listen(env.port, env.host, () => {
     console.log(`ResolveX backend running on http://${env.host}:${env.port}`)
   })
+
+  let closing = false
+  async function shutdown() {
+    if (closing) return
+    closing = true
+    setTimeout(() => process.exit(1), 15000).unref()
+    try {
+      // Socket.IO also closes its HTTP server and drains outstanding requests.
+      await io.close()
+      await mongoose.disconnect()
+    } catch (error) {
+      console.error('Shutdown failed', error.message)
+      process.exitCode = 1
+    }
+  }
+  process.once('SIGTERM', shutdown)
+  process.once('SIGINT', shutdown)
 }
 
 bootstrap().catch((error) => {

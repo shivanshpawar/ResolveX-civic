@@ -13,7 +13,7 @@ export const markNotificationRead = asyncHandler(async (req, res) => {
   const notif = await Notification.findOneAndUpdate(
     { _id: req.params.id, userId: req.user._id },
     { read: true, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-    { new: true },
+    { returnDocument: 'after' },
   )
   return res.json({ success: true, data: notif })
 })

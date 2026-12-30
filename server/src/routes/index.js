@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import mongoose from 'mongoose'
 import authRoutes from './auth.routes.js'
 import issueRoutes from './issues.routes.js'
 import commentsRoutes from './comments.routes.js'
@@ -12,6 +13,11 @@ const router = Router()
 
 router.get('/health', (_req, res) => {
   res.json({ success: true, message: 'ResolveX backend is healthy' })
+})
+
+router.get('/ready', (_req, res) => {
+  const ready = mongoose.connection.readyState === 1
+  res.status(ready ? 200 : 503).json({ success: ready })
 })
 
 router.use('/auth', authRoutes)

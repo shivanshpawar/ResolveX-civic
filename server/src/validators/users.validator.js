@@ -3,8 +3,8 @@ import { z } from 'zod'
 export const updateProfileSchema = z.object({
   body: z
     .object({
-      fullName: z.string().min(2).max(100).optional(),
-      phone: z.string().min(6).max(20).optional(),
+      fullName: z.string().trim().min(2).max(100).optional(),
+      phone: z.string().min(6).max(20).or(z.literal('')).optional(),
       address: z.string().max(250).optional(),
       bio: z.string().max(500).optional(),
     })

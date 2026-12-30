@@ -42,3 +42,13 @@ export const suspendUpdateSchema = z.object({
   }),
   query: z.object({}).optional(),
 })
+
+export const adminListSchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).max(1000000).default(1),
+    limit: z.coerce.number().int().min(1).max(200).default(200),
+    search: z.string().trim().max(140).optional(),
+    status: moderateIssueSchema.shape.body.shape.status.optional(),
+    category: z.string().max(80).optional(),
+  }),
+})

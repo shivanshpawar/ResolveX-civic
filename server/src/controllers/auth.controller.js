@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 import { StatusCodes } from 'http-status-codes'
 import env from '../config/env.js'
@@ -8,13 +9,14 @@ import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/
 
 const isProd = env.nodeEnv === 'production'
 
-function tokenCookieOptions(maxAgeSec) {
+function tokenCookieOptions(token) {
   return {
     httpOnly: true,
     path: '/',
     sameSite: env.cookieSameSite,
     secure: isProd || env.cookieSameSite === 'none',
-    ...(maxAgeSec ? { maxAge: maxAgeSec * 1000 } : {}),
+    partitioned: env.cookieSameSite === 'none',
+    ...(token ? { expires: new Date(jwt.decode(token).exp * 1000) } : {}),
   }
 }
 
@@ -25,6 +27,10 @@ function authPayload(user) {
     fullName: user.fullName,
     role: user.role,
     avatarUrl: user.avatarUrl,
+    phone: user.phone,
+    address: user.address,
+    bio: user.bio,
+    createdAt: user.createdAt,
   }
 }
 
@@ -39,8 +45,8 @@ export const register = asyncHandler(async (req, res) => {
   const accessToken = signAccessToken({ sub: user._id.toString(), role: user.role })
   const refreshToken = signRefreshToken({ sub: user._id.toString() })
 
-  res.cookie('accessToken', accessToken, tokenCookieOptions(24 * 60 * 60))
-  res.cookie('refreshToken', refreshToken, tokenCookieOptions(7 * 24 * 60 * 60))
+  res.cookie('accessToken', accessToken, tokenCookieOptions(accessToken))
+  res.cookie('refreshToken', refreshToken, tokenCookieOptions(refreshToken))
 
   return res.status(StatusCodes.CREATED).json({ success: true, data: authPayload(user) })
 })
@@ -58,22 +64,38 @@ export const login = asyncHandler(async (req, res) => {
   const accessToken = signAccessToken({ sub: user._id.toString(), role: user.role })
   const refreshToken = signRefreshToken({ sub: user._id.toString() })
 
-  res.cookie('accessToken', accessToken, tokenCookieOptions(24 * 60 * 60))
-  res.cookie('refreshToken', refreshToken, tokenCookieOptions(7 * 24 * 60 * 60))
+  res.cookie('accessToken', accessToken, tokenCookieOptions(accessToken))
+  res.cookie('refreshToken', refreshToken, tokenCookieOptions(refreshToken))
 
   return res.json({ success: true, data: authPayload(user) })
 })
 
-export const refresh = asyncHandler(async (req, res) => {
-  const token = req.cookies?.refreshToken
-  if (!token) throw new ApiError(StatusCodes.UNAUTHORIZED, 'Refresh token missing')
-  const payload = verifyRefreshToken(token)
+async function restoreSession(token, res) {
+  if (!token) return null
+  let payload
+  try {
+    payload = verifyRefreshToken(token)
+  } catch {
+    return null
+  }
   const user = await User.findById(payload.sub)
-  if (!user) throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid refresh token')
+  if (!user) return null
   if (user.suspended) throw new ApiError(StatusCodes.FORBIDDEN, 'Account suspended')
 
   const accessToken = signAccessToken({ sub: user._id.toString(), role: user.role })
-  res.cookie('accessToken', accessToken, tokenCookieOptions(24 * 60 * 60))
+  res.cookie('accessToken', accessToken, tokenCookieOptions(accessToken))
+  return user
+}
+
+// A visitor with no session is an expected result when loading public pages.
+export const session = asyncHandler(async (req, res) => {
+  const user = req.user || (await restoreSession(req.cookies?.refreshToken, res))
+  return res.json({ success: true, data: user ? authPayload(user) : null })
+})
+
+export const refresh = asyncHandler(async (req, res) => {
+  const user = await restoreSession(req.cookies?.refreshToken, res)
+  if (!user) throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid or missing refresh token')
   return res.json({ success: true })
 })
 
@@ -82,7 +104,7 @@ export const me = asyncHandler(async (req, res) => {
 })
 
 export const logout = asyncHandler((_req, res) => {
-  const clearOpts = { ...tokenCookieOptions(), maxAge: 0 }
+  const clearOpts = tokenCookieOptions()
   res.clearCookie('accessToken', clearOpts)
   res.clearCookie('refreshToken', clearOpts)
   return res.json({ success: true, message: 'Logged out' })

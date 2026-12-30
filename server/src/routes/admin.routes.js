@@ -11,6 +11,7 @@ import {
   updateUserRole,
 } from '../controllers/admin.controller.js'
 import {
+  adminListSchema,
   bulkModerateSchema,
   moderateIssueSchema,
   roleUpdateSchema,
@@ -21,10 +22,10 @@ const router = Router()
 
 router.use(requireAuth, requireRole('admin', 'moderator'))
 router.get('/stats', getAdminStats)
-router.get('/issues', listAdminIssues)
+router.get('/issues', validate(adminListSchema), listAdminIssues)
 router.patch('/issues/:id', validate(moderateIssueSchema), moderateIssue)
 router.post('/issues/bulk-moderate', validate(bulkModerateSchema), bulkModerateIssues)
-router.get('/users', requireRole('admin'), listUsers)
+router.get('/users', requireRole('admin'), validate(adminListSchema), listUsers)
 router.patch('/users/:id/role', requireRole('admin'), validate(roleUpdateSchema), updateUserRole)
 router.patch(
   '/users/:id/suspend',

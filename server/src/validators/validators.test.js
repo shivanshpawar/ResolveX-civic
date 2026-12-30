@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createIssueSchema, updateIssueSchema } from './issue.validator.js'
+import { createIssueSchema, updateIssueSchema, listIssuesSchema } from './issue.validator.js'
 
 test('createIssueSchema accepts a valid citizen issue', () => {
   const result = createIssueSchema.safeParse({
@@ -44,4 +44,15 @@ test('issue updates validate statuses and object ids', () => {
 
   assert.equal(valid.success, true)
   assert.equal(invalid.success, false)
+})
+
+test('issue validation strips server-owned fields and bounds feed pagination', () => {
+  const { body } = updateIssueSchema.parse({
+    params: { id: '507f1f77bcf86cd799439011' },
+    body: { title: 'Updated report', reportedBy: 'other', upvotes: 99, images: [] },
+  })
+  assert.deepEqual(body, { title: 'Updated report' })
+  for (const query of [{ page: 'invalid' }, { limit: '0' }, { limit: '101' }, { page: '3.5' }]) {
+    assert.equal(listIssuesSchema.safeParse({ query }).success, false)
+  }
 })

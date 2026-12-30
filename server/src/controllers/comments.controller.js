@@ -7,12 +7,13 @@ import { createNotification } from '../services/notification.service.js'
 
 const USER_SELECT = 'fullName avatarUrl'
 
-async function getDepth(parentId) {
+async function getDepth(parentId, issueId) {
   let depth = 1,
     current = parentId
   while (current) {
-    const parent = await Comment.findById(current).select('parentId')
-    if (!parent) break
+    const parent = await Comment.findOne({ _id: current, issueId }).select('parentId isDeleted')
+    if (!parent || (depth === 1 && parent.isDeleted))
+      throw new ApiError(400, 'Invalid parent comment')
     depth++
     current = parent.parentId
     if (depth > 3) break
@@ -33,9 +34,9 @@ export const createComment = asyncHandler(async (req, res) => {
   const issue = await Issue.findById(req.params.issueId)
   if (!issue) throw new ApiError(StatusCodes.NOT_FOUND, 'Issue not found')
 
-  const { text, parentId = null } = req.body
+  const { text, parentId = null } = req.validated.body
   if (parentId) {
-    const depth = await getDepth(parentId)
+    const depth = await getDepth(parentId, issue._id)
     if (depth > 3) throw new ApiError(StatusCodes.BAD_REQUEST, 'Max nesting depth is 3')
   }
 
@@ -68,7 +69,8 @@ export const updateComment = asyncHandler(async (req, res) => {
   if (!comment) throw new ApiError(StatusCodes.NOT_FOUND, 'Comment not found')
   if (comment.userId.toString() !== req.user._id.toString())
     throw new ApiError(StatusCodes.FORBIDDEN, 'Not allowed')
-  comment.text = req.body.text
+  if (comment.isDeleted) throw new ApiError(400, 'Comment was deleted')
+  comment.text = req.validated.body.text
   comment.isEdited = true
   await comment.save()
   await comment.populate('userId', USER_SELECT)
@@ -84,9 +86,15 @@ export const deleteComment = asyncHandler(async (req, res) => {
   const isOwner = comment.userId.toString() === req.user._id.toString()
   if (!isOwner && !['admin', 'moderator'].includes(req.user.role))
     throw new ApiError(StatusCodes.FORBIDDEN, 'Not allowed')
-  comment.text = '[deleted]'
-  comment.isDeleted = true
-  await comment.save()
+  const result = await Comment.updateOne(
+    { _id: comment._id, isDeleted: false },
+    { $set: { text: '[deleted]', isDeleted: true } },
+  )
+  if (result.modifiedCount)
+    await Issue.updateOne(
+      { _id: comment.issueId, commentsCount: { $gt: 0 } },
+      { $inc: { commentsCount: -1 } },
+    )
   if (io)
     io.to(`issue:${comment.issueId}`).emit('comment:deleted', {
       issueId: comment.issueId,

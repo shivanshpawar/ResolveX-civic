@@ -2,24 +2,23 @@ import { asyncHandler } from '../utils/asyncHandler.js'
 import Issue from '../models/Issue.js'
 
 export const getAnalyticsSummary = asyncHandler(async (_req, res) => {
-  const [totalIssues, openIssues, resolvedIssues] = await Promise.all([
-    Issue.countDocuments(),
-    Issue.countDocuments({ status: { $in: ['new', 'in_review', 'in_progress'] } }),
-    Issue.countDocuments({ status: 'resolved' }),
-  ])
+  const counts = await Issue.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
+  const totals = Object.fromEntries(counts.map(({ _id, count }) => [_id, count]))
+  const inProgressIssues = totals.in_progress || 0
 
   return res.json({
     success: true,
     data: {
-      totalIssues,
-      openIssues,
-      resolvedIssues,
+      totalIssues: counts.reduce((total, row) => total + row.count, 0),
+      openIssues: (totals.new || 0) + (totals.in_review || 0) + inProgressIssues,
+      inProgressIssues,
+      resolvedIssues: totals.resolved || 0,
     },
   })
 })
 
 export const getIssueTrends = asyncHandler(async (req, res) => {
-  const days = Math.max(1, Number(req.query.days || 30))
+  const days = Math.min(366, Math.max(1, Math.floor(Number(req.query.days)) || 30))
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
 
   const trends = await Issue.aggregate([
@@ -58,7 +57,7 @@ export const getStatusDistribution = asyncHandler(async (_req, res) => {
 })
 
 export const getTopIssues = asyncHandler(async (req, res) => {
-  const limit = Math.min(50, Math.max(1, Number(req.query.limit || 10)))
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit)) || 10))
   const issues = await Issue.find()
     .sort({ upvotes: -1, commentsCount: -1, createdAt: -1 })
     .limit(limit)

@@ -12,14 +12,9 @@ export const getMyProfile = asyncHandler(async (req, res) => {
 })
 
 export const updateMyProfile = asyncHandler(async (req, res) => {
-  const allowed = ['fullName', 'phone', 'address', 'bio']
-  const updates = {}
-  allowed.forEach((field) => {
-    if (req.body[field] !== undefined) updates[field] = req.body[field]
-  })
-
+  const updates = req.validated.body
   const user = await User.findByIdAndUpdate(req.user._id, updates, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   }).select('-passwordHash')
 
@@ -27,7 +22,7 @@ export const updateMyProfile = asyncHandler(async (req, res) => {
 })
 
 export const changeMyPassword = asyncHandler(async (req, res) => {
-  const { currentPassword, newPassword } = req.body
+  const { currentPassword, newPassword } = req.validated.body
   if (!currentPassword || !newPassword) {
     throw new ApiError(StatusCodes.BAD_REQUEST, 'currentPassword and newPassword are required')
   }
@@ -47,9 +42,7 @@ export const uploadMyAvatar = asyncHandler(async (req, res) => {
   if (!file) throw new ApiError(StatusCodes.BAD_REQUEST, 'Avatar file is required')
 
   const user = await User.findById(req.user._id)
-  if (user.avatarFileId) {
-    await deleteImageByFileId(user.avatarFileId).catch(() => null)
-  }
+  const previous = user.avatarFileId
 
   const uploaded = await uploadIssueImage({
     file,
@@ -59,7 +52,18 @@ export const uploadMyAvatar = asyncHandler(async (req, res) => {
 
   user.avatarUrl = uploaded.url
   user.avatarFileId = uploaded.fileId
-  await user.save()
+  try {
+    await user.save()
+  } catch (error) {
+    await deleteImageByFileId(uploaded.fileId).catch(() =>
+      console.error('Could not remove unsaved avatar'),
+    )
+    throw error
+  }
+  if (previous)
+    await deleteImageByFileId(previous).catch(() =>
+      console.error('Could not remove previous avatar'),
+    )
 
   return res.json({ success: true, data: { avatarUrl: uploaded.url } })
 })

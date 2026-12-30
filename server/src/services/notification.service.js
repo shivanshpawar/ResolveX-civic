@@ -22,7 +22,10 @@ function emitNotification(io, notif) {
 
 export async function createNotification({ userId, type, payload = {}, io }) {
   if (!userId) return null
-  const notif = await Notification.create({ userId, type, payload })
+  const notif = await Notification.create({ userId, type, payload }).catch((error) => {
+    console.error('Notification delivery failed', type, error.name)
+    return null
+  })
   emitNotification(io, notif)
   return notif
 }
@@ -39,13 +42,7 @@ export async function createNotifications({ userIds = [], type, payload = {}, io
   return notifs
 }
 
-export async function createRoleNotifications({
-  roles = [],
-  excludeUserIds = [],
-  type,
-  payload = {},
-  io,
-}) {
+async function notifyRoles({ roles = [], excludeUserIds = [], type, payload = {}, io }) {
   const uniqueRoles = [...new Set(roles.filter(Boolean))]
   if (!uniqueRoles.length) return []
 
@@ -63,4 +60,14 @@ export async function createRoleNotifications({
     payload,
     io,
   })
+}
+
+// Delivery follows a successful write. A notification failure must not prompt a duplicate report.
+export async function createRoleNotifications(options) {
+  try {
+    return await notifyRoles(options)
+  } catch (error) {
+    console.error('Role notification failed', options.type, error.name)
+    return []
+  }
 }
