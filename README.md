@@ -1,348 +1,174 @@
-# ResolveX — Civic Issue Reporting & Tracking
+# ResolveX
 
-ResolveX is a map-first civic issue reporting and tracking platform built with the MERN stack. Residents can document local problems with descriptions, categories, precise map locations, and photos. Moderators and administrators can review reports and update their status, while reporters receive notifications and real-time updates.
+ResolveX is a civic issue tracker I built for reporting problems on a map and following repairs. When a streetlight goes out, check the map first. If a neighbour has already reported it, you can upvote their report or add a comment. Otherwise, drop a pin and attach a photo.
 
-## Features
+[Architecture](#architecture) · [Run locally](#run-locally) · [Sample reports](DUMMY_ISSUES.md) · [All screenshots](images/screenshots)
 
-### Issue Reporting and Discovery
+[![ResolveX complaint map with clustered pins, status filters and a list of 15 reports](images/screenshots/complaint-map.png)](images/screenshots/complaint-map.png)
 
-- Three-step issue submission form for details, location/photos, and final review
-- Issue title, description, category, address, latitude, and longitude
-- Interactive map pinning with React-Leaflet and OpenStreetMap
-- Device geolocation and Nominatim reverse geocoding
-- Search and filter issues by category and status
-- Sort reports by newest, oldest, or most upvoted
-- Pagination and nearby issue discovery
-- Nested comments with a maximum documented depth of three
-- Upvotes and live upvote counters
+| Community feed | Report analytics |
+| --- | --- |
+| [![Feed with photos, upvotes and updates on three neighbourhood reports](images/screenshots/feed.png)](images/screenshots/feed.png) | [![Report volume, resolution rate and breakdowns by category and status](images/screenshots/analytics.png)](images/screenshots/analytics.png) |
 
-### Camera and Image Support
+The screenshots use fictional reports and test accounts. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-- Drag-and-drop or file-browser photo selection
-- Direct camera capture in supported browsers
-- Front/rear camera switching
-- JPEG capture at 92% canvas quality
-- Image preview, lightbox enlargement, and removal before submission
-- Supports JPEG, JPG, PNG, and WebP
-- Maximum of five images per issue
-- Maximum of 10 MB per image
-- Camera permission and secure-context support required outside localhost
-- Captured photos and selected files are uploaded through `FormData`
+## How a report works
 
-### ImageKit Integration
+1. **Check the map.** Anyone can browse the feed, filter pins by category or status, and open the discussion. The URL keeps the filters and selected report, so you can share a specific pin.
+2. **Report the issue.** Sign in as a resident, describe the problem, place a pin and check the address. Add up to five photos, then review the report before posting.
+3. **Follow the response.** Open the report to see its status and discussion. Moderators can update one report or several at once. Each reporter gets a notification when the status changes. Administrators can also manage roles and suspend accounts.
 
-- Server uploads issue images to ImageKit
-- Images are stored under `/resolvex/issues/{issueId}`
-- Each image receives a unique timestamped filename
-- Uploaded metadata is saved with the issue:
-  - Image URL
-  - ImageKit file ID
-  - Thumbnail URL
-  - Filename
-  - File size
-- Automatic `320 × 220` thumbnails using ImageKit transformations
-- Image deletion through the API and removal from ImageKit
-- Issue ownership or moderator/admin authorization is required for image operations
+ResolveX saves the report before uploading its photos. If an upload fails, **Retry photos** attaches the files to the saved report. You won’t get a duplicate pin.
 
-### Real-Time Updates
+**Reports are public.** Your display name, description, photos and exact pin can be visible to anyone. Leave personal contact details out of the report.
 
-- Socket.io broadcasts issue creation events
-- Issue-specific rooms receive status and update events
-- Reporter notifications for status changes and deletions
-- Moderator/admin notifications for new issues and reporter edits
-- Role-change notifications
-- Real-time account and issue activity support
+## Tech stack
 
-### Moderation and Administration
+<p>
+  <img src="images/stack/javascript.svg" width="34" height="34" alt="JavaScript">&nbsp;&nbsp;
+  <img src="images/stack/react.svg" width="34" height="34" alt="React">&nbsp;&nbsp;
+  <img src="images/stack/vitejs.svg" width="34" height="34" alt="Vite">&nbsp;&nbsp;
+  <img src="images/stack/tailwindcss.svg" width="34" height="34" alt="Tailwind CSS">&nbsp;&nbsp;
+  <img src="images/stack/nodejs.svg" width="34" height="34" alt="Node.js">&nbsp;&nbsp;
+  <img src="images/stack/express.svg" width="34" height="34" alt="Express">&nbsp;&nbsp;
+  <img src="images/stack/mongodb.svg" width="34" height="34" alt="MongoDB">&nbsp;&nbsp;
+  <img src="images/stack/socketio.svg" width="34" height="34" alt="Socket.IO">
+</p>
 
-- Role-based access for `user`, `moderator`, and `admin`
-- Moderators can review issues and update statuses
-- Individual and bulk issue moderation
-- Rejection reasons
-- Automatic reviewer and review timestamps
-- Resolution timestamps
-- Administrator user listing
-- Role management
-- User suspension and restoration
-- Admin statistics and pending-review counts
+| Area | Implementation |
+| --- | --- |
+| [Web app](client/src) | React, React Router, Zustand, Tailwind CSS and Vite |
+| [API](server/src/routes) | Node.js, Express, Zod and JWT sessions in HttpOnly cookies |
+| [Storage](server/src/models) | MongoDB with Mongoose, GeoJSON points for nearby searches and ImageKit for photos |
+| [Live updates](server/src/socket) | Socket.IO delivers pin changes, comments, votes and notifications. |
+| [Public pages](client/scripts/prerender.js) | The build generates HTML, metadata, robots.txt and a sitemap for the home page, feed, map and analytics. |
 
-### Authentication
+## Architecture
 
-- Registration and login
-- JWT access and refresh tokens
-- HttpOnly authentication cookies
-- Automatic access-token refresh through Axios
-- Logout and current-user identity endpoints
-- Password hashing with bcryptjs
-- Suspended-account enforcement
-- Protected frontend routes and server authorization
+[Express and Socket.IO](server/src/index.js) share one Node.js server. The React client uses the REST API to read and write reports. Socket.IO sends changes to the public map, individual report discussions and private notification rooms.
 
-### Analytics
+```mermaid
+flowchart LR
+    accTitle: ResolveX architecture
+    accDescr: The React client calls Express and subscribes to Socket.IO events. Express reads and writes MongoDB, manages photos in ImageKit and looks up addresses through Nominatim. Leaflet requests tiles from OpenStreetMap.
 
-- Total issue count
-- Open and resolved issue totals
-- Issue creation trends
-- Category distribution
-- Status distribution
-- Top issues by engagement
-- Average resolution time by category
-- MongoDB aggregation pipelines for analytics
+    app["React + Leaflet"]
+    api["Express on Node.js"]
+    live["Socket.IO"]
 
-## Principal Workflow
+    app <-->|Live events| live
+    app <-->|/api/v1| api
+    app -->|Request tiles| tiles["OpenStreetMap"]
+    api -->|Saved changes| live
+    api <-->|Mongoose| db[(MongoDB)]
+    api -->|Upload and delete| photos["ImageKit"]
+    api <-->|Address lookup| geo["Nominatim"]
 
-1. A user registers or logs in.
-2. The resident opens **Report a Civic Issue**.
-3. The resident enters a title, category, and detailed description.
-4. The user:
-   - Pins the issue on the map
-   - Uses browser geolocation
-   - Enters an address
-5. Coordinates are converted into a readable location using Nominatim when available.
-6. The resident optionally captures or selects images.
-7. The issue is submitted and stored in MongoDB.
-8. Moderators and administrators are notified.
-9. Moderators review and update the issue status.
-10. The reporter receives an in-app notification.
-11. Socket.io broadcasts the updated issue to connected clients.
-
-## Technology Stack
-
-| Area | Technology |
-|---|---|
-| Frontend | React 18, Vite, Tailwind CSS |
-| Routing | React Router v6 |
-| State | Zustand |
-| HTTP | Axios |
-| Real-time | Socket.io Client |
-| Maps | React-Leaflet, Leaflet, OpenStreetMap |
-| Location | Browser Geolocation API, Nominatim |
-| Backend | Node.js 22, Express 4 |
-| Real-time server | Socket.io |
-| Database | MongoDB, Mongoose |
-| Authentication | JWT, HttpOnly cookies, bcryptjs |
-| Validation | Zod |
-| Upload handling | Multer |
-| Media storage | ImageKit |
-| Security | Helmet, CORS, Mongo sanitization, HPP, rate limiting |
-
-## Application Structure
-
-```text
-ResolveX/
-├── client/
-│   └── src/
-│       ├── api/
-│       ├── app/routes/
-│       ├── components/
-│       ├── pages/
-│       ├── socket/
-│       ├── store/
-│       └── utils/
-└── server/
-    └── src/
-        ├── config/
-        ├── controllers/
-        ├── middleware/
-        ├── models/
-        ├── routes/
-        ├── services/
-        ├── socket/
-        ├── utils/
-        └── validators/
+    classDef client fill:#1e3a8a,stroke:#1e3a8a,color:#fff
+    classDef service fill:#eff6ff,stroke:#2563eb,color:#172554
+    classDef storage fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef external fill:#f8fafc,stroke:#64748b,color:#0f172a
+    class app client
+    class api,live service
+    class db storage
+    class tiles,photos,geo external
 ```
 
-## Getting Started
+MongoDB stores photo URLs and file IDs with each report. The browser loads the photos directly from ImageKit. The server handles [uploads and deletions](server/src/services/imagekit.service.js) and [address lookups](server/src/services/geocoder.js).
 
-### Requirements
+### How the map stays current
 
-- Node.js 22
-- npm
-- MongoDB
-- ImageKit account
-- Modern browser with geolocation support
-- HTTPS or localhost for camera and geolocation features
+[Leaflet](client/src/components/issues/ComplaintMap.jsx) displays the map using OpenStreetMap tiles. The client loads pins in batches from [`GET /api/v1/issues/map`](server/src/controllers/map.controller.js). Each pin carries only the report ID, title, category, status and coordinates.
 
-### 1. Configure the Backend
+A report can change while the map is still loading. [`useMapPins`](client/src/hooks/useMapPins.js) buffers incoming `map:change` events and applies them after the last batch. If the server’s revision changed before the socket joined, the client fetches a fresh set of pins.
 
-```bash
-cd server
-npm install
-cp .env.example .env
+## Run locally
+
+You’ll need Node.js 22.x (22.13 or newer), npm, a running MongoDB instance or Atlas cluster, and an ImageKit account. The client and server have separate lockfiles.
+
+### 1. Install dependencies
+
+```sh
+git clone https://github.com/ShivanshPawar/ResolveX.git
+cd ResolveX
+npm --prefix server ci
+npm --prefix client ci
 ```
 
-Configure `server/.env`:
+### 2. Configure the environment
 
-```dotenv
-NODE_ENV=development
-PORT=5000
-HOST=0.0.0.0
-CLIENT_URL=http://localhost:5173
-CLIENT_URL_EXTRA=
+Copy [server/.env.example](server/.env.example) to `server/.env` and [client/.env.example](client/.env.example) to `client/.env`. Keep your existing files if you’ve already set them up.
 
-MONGODB_URI=<mongodb-connection-string>
+Fill in these values in **`server/.env`**. Keep all credentials on the server.
 
-JWT_ACCESS_SECRET=<long-random-access-secret>
-JWT_REFRESH_SECRET=<different-long-random-refresh-secret>
-JWT_ACCESS_EXPIRES=24h
-JWT_REFRESH_EXPIRES=7d
-COOKIE_SAME_SITE=lax
+| Variable | Value |
+| --- | --- |
+| `MONGODB_URI` | A connection string with a database name, e.g. `mongodb://127.0.0.1:27017/resolvex` |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Two different random secrets. Run the command below once for each. |
+| `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT` | The keys and URL endpoint from your ImageKit account |
 
-IMAGEKIT_PUBLIC_KEY=<imagekit-public-key>
-IMAGEKIT_PRIVATE_KEY=<imagekit-private-key>
-IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/<imagekit-id>
-
-ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=<admin-password>
-ADMIN_NAME=ResolveX Admin
+```sh
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 ```
 
-Start the backend:
+For local development, keep `VITE_API_BASE_URL=/api/v1` in **`client/.env`**. Vite proxies API and Socket.IO requests to port 5000.
 
-```bash
-npm run dev
+### 3. Start both services
+
+Run each command in its own terminal from the repository root.
+
+```sh
+npm --prefix server run dev
 ```
 
-The API runs at:
-
-```text
-http://localhost:5000
+```sh
+npm --prefix client run dev
 ```
 
-Health endpoint:
+Open [localhost:5173](http://localhost:5173). The [readiness endpoint](http://localhost:5000/api/v1/ready) returns HTTP 200 when the API can reach MongoDB.
 
-```text
-http://localhost:5000/api/v1/health
+### 4. Try a report
+
+Register a resident account, then open [the map](http://localhost:5173/map) in one tab and [Report issue](http://localhost:5173/issues/new) in another. Try [the market pothole](DUMMY_ISSUES.md#issue-1) with the [matching photo](images/01-market-pothole.webp). Choose **Road & Pavement**, place a test pin, check the address and submit. The pin should appear in the first tab without a refresh.
+
+The [15 sample reports](DUMMY_ISSUES.md) are for manual testing. The app accepts JPEG, PNG and WebP files up to 10 MiB each. Camera capture and device location need browser permission on localhost or HTTPS.
+
+<details>
+<summary>Create an administrator for moderation tests</summary>
+
+Check which database `MONGODB_URI` selects. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and optionally `ADMIN_NAME` in `server/.env`. Use a separate email if you want to keep your resident account.
+
+**If the email already exists, the script promotes that account and replaces its name and password.**
+
+```sh
+npm --prefix server run seed:admin
 ```
 
-### 2. Seed an Administrator
+Remove the temporary credentials afterwards. Sign in as the administrator and open [the moderation queue](http://localhost:5173/admin). The separate `npm --prefix server run reset:password` script reads `RESET_EMAIL` and `RESET_PASSWORD`.
 
-Set the `ADMIN_*` values in `server/.env`, then run:
+</details>
 
-```bash
-npm run seed:admin
+## Build and test
+
+Build the client first. The tests check generated HTML, static assets and route rewrites.
+
+```sh
+npm --prefix client run build
+npm --prefix client test
+npm --prefix server test
+npm --prefix client run lint
+npm --prefix server run lint
+npm --prefix client run format:check
+npm --prefix server run format:check
 ```
 
-### 3. Configure the Frontend
+The [API integration test](server/src/release.test.js) runs only when `TEST_MONGO_PORT` is set. Start a disposable MongoDB instance on `127.0.0.1` and use its port. The test creates a uniquely named database, exercises sessions, moderation and live pins, then drops that database. It mocks ImageKit.
 
-In another terminal:
-
-```bash
-cd client
-npm install
-cp .env.example .env
-npm run dev
+```powershell
+$env:TEST_MONGO_PORT = '27017'
+try { npm --prefix server test } finally { Remove-Item Env:TEST_MONGO_PORT }
 ```
 
-Configure `client/.env`:
+## License
 
-```dotenv
-VITE_API_BASE_URL=/api/v1
-VITE_SOCKET_URL=
-```
-
-The frontend runs at:
-
-```text
-http://localhost:5173
-```
-
-Vite proxies:
-
-- `/api` to `http://localhost:5000`
-- `/socket.io` to `http://localhost:5000`
-
-## Production Build
-
-```bash
-cd client
-npm run build
-
-cd ../server
-NODE_ENV=production npm start
-```
-
-The React build is written to `client/dist/`. When the directory exists, the Express server serves the frontend and supports SPA routing.
-
-For separate frontend and backend deployments:
-
-- Set `VITE_API_BASE_URL`
-- Set `VITE_SOCKET_URL` if necessary
-- Configure `CLIENT_URL` and `CLIENT_URL_EXTRA`
-- Ensure cookies and CORS settings match the deployed domains
-- Use HTTPS when deploying camera or geolocation features
-
-## API Overview
-
-Base URL:
-
-```text
-http://localhost:5000/api/v1
-```
-
-| Route Group | Purpose |
-|---|---|
-| `/health` | API health check |
-| `/auth` | Registration, login, refresh, logout, and identity |
-| `/issues` | Issue CRUD, location search, upvotes, and images |
-| `/comments` | Comment and reply operations |
-| `/users` | User account operations |
-| `/notifications` | Notification retrieval and updates |
-| `/search` | Issue search |
-| `/analytics` | Issue analytics |
-| `/admin` | Moderation, user, and administrator operations |
-
-### Issue Image Endpoints
-
-```text
-POST   /api/v1/issues/:id/images
-DELETE /api/v1/issues/:id/images/:fileId
-```
-
-The upload endpoint accepts up to five files using the `images` multipart field.
-
-## Default Roles
-
-| Role | Capabilities |
-|---|---|
-| `user` | Report issues, comment, upvote, edit owned reports, and receive notifications |
-| `moderator` | Moderate issues and update issue statuses |
-| `admin` | Perform moderation and manage roles and suspended users |
-
-## Available Scripts
-
-### Frontend
-
-```bash
-npm run dev
-npm run build
-npm run lint
-npm run lint:fix
-npm run format
-npm run format:check
-```
-
-### Backend
-
-```bash
-npm run dev
-npm start
-npm run seed:admin
-npm run reset:password
-npm run lint
-npm run lint:fix
-npm run format
-npm run format:check
-npm test
-```
-
-## Security and Deployment Notes
-
-- Never commit JWT secrets, MongoDB credentials, or ImageKit private keys.
-- Keep `IMAGEKIT_PRIVATE_KEY` exclusively on the server.
-- Camera and geolocation access require user permission.
-- Camera capture generally requires HTTPS or localhost.
-- Configure CORS origins for deployed frontend domains.
-- Use appropriate cookie settings for same-site or cross-site frontend/API deployments.
-- Review ImageKit storage usage and configure retention policies where required.
-- Moderate and validate user-generated content before public deployment.
-
+[MIT](LICENSE) © 2026 [Shivansh Pawar](https://github.com/ShivanshPawar). The stack icons come from [Devicon](https://github.com/devicons/devicon) v2.17.0 under its [own license](images/stack/LICENSE).
