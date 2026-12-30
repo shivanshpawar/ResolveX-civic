@@ -1,13 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import Logo from '../../assets/Logo.avif'
+import Logo from '../ui/Logo'
 import {
   Bell,
-  Menu,
   LogOut,
   User,
   Shield,
-  PlusCircle,
   ChevronDown,
   MessageCircle,
   TrendingUp,
@@ -51,8 +49,10 @@ function getNotifMeta(type) {
   }
 }
 
-export default function Navbar({ onMenu, menuOpen }) {
-  const { user, logout, isMod, isCitizen } = useAuthStore()
+export default function Navbar() {
+  const user = useAuthStore((s) => s.user)
+  const logout = useAuthStore((s) => s.logout)
+  const isMod = useAuthStore((s) => s.isMod)
   const { notifs, unread, fetch: fetchNotifs, markRead, markAll } = useNotifStore()
   const [showN, setShowN] = useState(false)
   const [showU, setShowU] = useState(false)
@@ -66,6 +66,7 @@ export default function Navbar({ onMenu, menuOpen }) {
     { href: '/#how-it-works', label: 'How it works' },
     { href: '/#features', label: 'Features' },
     { href: '/#get-started', label: 'Get started' },
+    { href: '/map', label: 'Live map' },
   ]
 
   useEffect(() => {
@@ -81,15 +82,32 @@ export default function Navbar({ onMenu, menuOpen }) {
     return () => document.removeEventListener('mousedown', h)
   }, [])
 
+  useEffect(() => {
+    setShowN(false)
+    setShowU(false)
+    const close = (e) => {
+      if (e.key === 'Escape') {
+        setShowN(false)
+        setShowU(false)
+      }
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [pathname])
   const handleLogout = async () => {
     setShowU(false)
-    await logout()
+    try {
+      await logout()
+    } catch {
+      notify.error('Logout failed. Please retry.')
+      return
+    }
     nav('/')
     notify.success('Logged out successfully')
   }
 
   const handleNotifClick = (n) => {
-    markRead(n._id)
+    if (!n.read) markRead(n._id)
     setShowN(false)
     if (n.payload?.issueId) nav(`/issues/${n.payload.issueId}`)
   }
@@ -100,13 +118,11 @@ export default function Navbar({ onMenu, menuOpen }) {
     <header className="sticky top-0 z-40 h-14 sm:h-16 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
       <div className="flex h-full items-center gap-2 sm:gap-3 px-3 sm:px-5">
         {/* Logo */}
-        <Link to="/" className="flex items-center gap-2 flex-shrink-0">
+        <Link to="/" className="flex items-center gap-2 flex-shrink-0" aria-label="ResolveX home">
           <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-primary-800 flex items-center justify-center shadow-sm overflow-auto">
-            <img className="h-full w-full" src={Logo} alt="ResolveX logo" />
+            <Logo />
           </div>
-          <span className="hidden sm:block font-display font-bold text-primary-800 text-[17px]">
-            ResolveX
-          </span>
+          <span className="font-display font-bold text-primary-800 text-[17px]">ResolveX</span>
         </Link>
 
         {isLanding && (
@@ -128,29 +144,16 @@ export default function Navbar({ onMenu, menuOpen }) {
         <div className="flex items-center gap-1">
           {user ? (
             <>
-              {/* Citizens: Report button */}
-              {isCitizen?.() && (
-                <Link to="/issues/new" className="btn-primary btn btn-sm hidden sm:flex">
-                  <PlusCircle className="h-3.5 w-3.5" /> Report
-                </Link>
-              )}
-
-              {/* Mods/admins: Admin link */}
-              {isMod?.() && (
-                <Link to="/admin" className="btn-secondary btn btn-sm hidden sm:flex">
-                  <Shield className="h-3.5 w-3.5" /> Admin
-                </Link>
-              )}
-
               {/* ── Notifications dropdown ── */}
               <div className="relative" ref={nRef}>
                 <button
-                  className="relative p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"
+                  className="relative min-h-11 min-w-11 p-3 rounded-lg hover:bg-slate-100 text-slate-600 transition-colors"
                   onClick={() => {
                     setShowN((v) => !v)
                     setShowU(false)
                   }}
                   aria-label="Notifications"
+                  aria-expanded={showN}
                 >
                   <Bell className="h-[18px] w-[18px]" />
                   {unread > 0 && (
@@ -161,7 +164,7 @@ export default function Navbar({ onMenu, menuOpen }) {
                 </button>
 
                 {showN && (
-                  <div className="absolute right-0 top-12 w-80 sm:w-96 card shadow-xl animate-slide-up z-50 overflow-hidden">
+                  <div className="fixed inset-x-2 top-[var(--header)] max-h-[75dvh] overflow-y-auto sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96 card shadow-xl animate-slide-up z-50">
                     {/* Header */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50 ">
                       <div className="flex items-center gap-2">
@@ -259,23 +262,25 @@ export default function Navbar({ onMenu, menuOpen }) {
               </div>
 
               {/* ── User dropdown ── */}
-              <div className="relative hidden lg:block" ref={uRef}>
+              <div className="relative" ref={uRef}>
                 <button
-                  className="flex items-center gap-1.5 rounded-xl px-1.5 py-1 hover:bg-slate-100 transition-colors"
+                  aria-label="Account menu"
+                  aria-expanded={showU}
+                  className="flex min-h-11 min-w-11 items-center gap-1.5 rounded-xl px-1.5 py-1 hover:bg-slate-100 transition-colors"
                   onClick={() => {
                     setShowU((v) => !v)
                     setShowN(false)
                   }}
                 >
                   <Avatar src={user.avatarUrl} name={user.fullName} size="sm" />
-                  <span className="hidden sm:block text-sm font-medium text-slate-700 max-w-[80px] truncate">
+                  <span className="hidden lg:block text-sm font-medium text-slate-700 max-w-[80px] truncate">
                     {user.fullName?.split(' ')[0]}
                   </span>
-                  <ChevronDown className="hidden sm:block h-3 w-3 text-slate-400" />
+                  <ChevronDown className="hidden lg:block h-3 w-3 text-slate-400" />
                 </button>
 
                 {showU && (
-                  <div className="absolute right-0 top-11 w-52 card shadow-xl animate-slide-up z-50 py-1 overflow-hidden">
+                  <div className="absolute right-0 top-11 w-52 max-h-[75dvh] overflow-y-auto card shadow-xl animate-slide-up z-50 py-1 overflow-x-hidden">
                     <div className="px-3 py-2.5 border-b border-slate-100 ">
                       <p className="text-sm font-semibold text-slate-800 truncate">
                         {user.fullName}
@@ -322,20 +327,6 @@ export default function Navbar({ onMenu, menuOpen }) {
                   </div>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowN(false)
-                  setShowU(false)
-                  onMenu()
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 lg:hidden"
-                aria-label="Open navigation menu"
-                aria-expanded={menuOpen}
-              >
-                <Menu className="h-5 w-5" />
-              </button>
             </>
           ) : (
             <div className="flex items-center gap-2">

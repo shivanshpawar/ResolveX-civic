@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   BarChart2,
   TrendingUp,
@@ -17,21 +18,24 @@ import { STATUS_META, cn } from '../utils/helpers'
 /* ── Bar chart ──────────────────────────────────────────────── */
 function BarChart({ data, lk, vk, color = '#1E3A8A', height = 'h-40 sm:h-48' }) {
   if (!data?.length)
-    return <p className="text-sm text-slate-400 text-center py-10">No data available</p>
+    return <p className="text-sm text-slate-600 text-center py-10">No data available</p>
   const max = Math.max(...data.map((d) => d[vk]), 1)
   return (
     <div className={`flex items-end gap-1 sm:gap-1.5 ${height} pt-2`}>
       {data.map((d, i) => (
-        <div key={i} className="flex flex-col items-center gap-1 flex-1 min-w-0 group">
+        <div
+          key={i}
+          className="h-full justify-end flex flex-col items-center gap-1 flex-1 min-w-0 group"
+        >
           <span className="text-[9px] sm:text-[10px] text-slate-500 font-semibold opacity-0 group-hover:opacity-100 transition-opacity">
             {d[vk]}
           </span>
           <div
             className="w-full rounded-t transition-all duration-500 hover:opacity-80 min-h-[3px]"
-            style={{ height: `${Math.max(3, (d[vk] / max) * 100)}%`, background: color }}
+            style={{ height: `${Math.max(3, (d[vk] / max) * 80)}%`, background: color }}
             title={`${d[lk]}: ${d[vk]}`}
           />
-          <span className="text-[8px] sm:text-[9px] text-slate-400 truncate w-full text-center leading-none">
+          <span className="text-[8px] sm:text-[9px] text-slate-600 truncate w-full text-center leading-none">
             {d[lk]}
           </span>
         </div>
@@ -45,7 +49,7 @@ const PIE_COLORS = ['#1E3A8A', '#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfd
 
 function DonutChart({ data, lk = '_id', vk = 'count' }) {
   if (!data?.length)
-    return <p className="text-sm text-slate-400 text-center py-10">No data available</p>
+    return <p className="text-sm text-slate-600 text-center py-10">No data available</p>
   const total = data.reduce((s, d) => s + d[vk], 0)
   let cum = 0
   const polar = (cx, cy, r, a) => {
@@ -72,7 +76,7 @@ function DonutChart({ data, lk = '_id', vk = 'count' }) {
         {slices.map((s, i) => (
           <path
             key={i}
-            d={s.path}
+            d={s.pct === 1 ? 'M50 10a40 40 0 1 0 0 80a40 40 0 1 0 0 -80' : s.path}
             fill={s.color}
             className="hover:opacity-80 transition-opacity cursor-pointer"
           >
@@ -93,7 +97,7 @@ function DonutChart({ data, lk = '_id', vk = 'count' }) {
         >
           {total}
         </text>
-        <text x="50" y="62" textAnchor="middle" fontSize="6" fill="#94a3b8" fontFamily="sans-serif">
+        <text x="50" y="62" textAnchor="middle" fontSize="6" fill="#475569" fontFamily="sans-serif">
           total
         </text>
       </svg>
@@ -105,7 +109,7 @@ function DonutChart({ data, lk = '_id', vk = 'count' }) {
               style={{ background: s.color }}
             />
             <span className="text-slate-600 truncate max-w-[120px]">{s[lk] || 'Unknown'}</span>
-            <span className="text-slate-400 ml-auto pl-1 font-mono tabular-nums">
+            <span className="text-slate-600 ml-auto pl-1 font-mono tabular-nums">
               {s[vk]} <span className="text-[9px]">({(s.pct * 100).toFixed(0)}%)</span>
             </span>
           </div>
@@ -135,7 +139,7 @@ function SummaryCard({
       <p className={`font-display text-2xl sm:text-3xl font-bold ${accent}`}>
         {value?.toLocaleString()}
       </p>
-      {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
+      {sub && <p className="text-xs text-slate-600 mt-0.5">{sub}</p>}
     </div>
   )
 }
@@ -191,15 +195,13 @@ export default function AnalyticsPage() {
     load()
   }, [])
 
-  if (loading) return <PageLoader />
-
   const rate = d?.sum
     ? ((d.sum.resolvedIssues / Math.max(d.sum.totalIssues, 1)) * 100).toFixed(1)
     : 0
   const inProgress = d?.sum?.inProgressIssues ?? 0
 
   return (
-    <div className="page-wrap">
+    <div className="space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -213,7 +215,8 @@ export default function AnalyticsPage() {
         </div>
         <button
           onClick={() => load(true)}
-          disabled={refreshing}
+          disabled={loading || refreshing}
+          aria-label="Refresh data"
           className="btn-ghost btn btn-sm"
           title="Refresh data"
         >
@@ -222,147 +225,166 @@ export default function AnalyticsPage() {
         </button>
       </div>
 
-      {/* Summary stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <SummaryCard
-          icon={BarChart2}
-          label="Total Issues"
-          value={d?.sum?.totalIssues ?? 0}
-          accent="text-primary-800 "
-          bg="bg-primary-50 "
-        />
-        <SummaryCard
-          icon={TrendingUp}
-          label="Open Issues"
-          value={d?.sum?.openIssues ?? 0}
-          accent="text-amber-600 "
-          bg="bg-amber-50 "
-        />
-        <SummaryCard
-          icon={Activity}
-          label="In Progress"
-          value={inProgress}
-          accent="text-blue-600 "
-          bg="bg-blue-50 "
-        />
-        <SummaryCard
-          icon={Award}
-          label="Resolved"
-          value={d?.sum?.resolvedIssues ?? 0}
-          accent="text-emerald-600 "
-          bg="bg-emerald-50 "
-          sub={`${rate}% resolution rate`}
-        />
-      </div>
+      {loading ? (
+        <PageLoader />
+      ) : !d ? (
+        <p role="alert">Analytics are temporarily unavailable. Refresh to try again.</p>
+      ) : (
+        <>
+          {/* Summary stats */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <SummaryCard
+              icon={BarChart2}
+              label="Total Issues"
+              value={d?.sum?.totalIssues ?? 0}
+              accent="text-primary-800 "
+              bg="bg-primary-50 "
+            />
+            <SummaryCard
+              icon={TrendingUp}
+              label="Open Issues"
+              value={d?.sum?.openIssues ?? 0}
+              accent="text-amber-700 "
+              bg="bg-amber-50 "
+            />
+            <SummaryCard
+              icon={Activity}
+              label="In Progress"
+              value={inProgress}
+              accent="text-blue-600 "
+              bg="bg-blue-50 "
+            />
+            <SummaryCard
+              icon={Award}
+              label="Resolved"
+              value={d?.sum?.resolvedIssues ?? 0}
+              accent="text-emerald-700 "
+              bg="bg-emerald-50 "
+              sub={`${rate}% resolution rate`}
+            />
+          </div>
 
-      {/* Resolution rate progress bar */}
-      <div className="card p-5">
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-sm font-semibold text-slate-700 ">Overall Resolution Rate</p>
-          <p className="text-sm font-bold text-emerald-600 ">{rate}%</p>
-        </div>
-        <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full transition-all duration-1000"
-            style={{ width: `${rate}%` }}
-          />
-        </div>
-        <div className="flex justify-between mt-2">
-          <span className="text-xs text-slate-400 ">{d?.sum?.totalIssues ?? 0} total reports</span>
-          <span className="text-xs text-slate-400 ">{d?.sum?.resolvedIssues ?? 0} resolved</span>
-        </div>
-      </div>
-
-      {/* Trend chart */}
-      <Section icon={TrendingUp} title="Issues Reported — Last 30 Days">
-        {d?.trends?.length ? (
-          <BarChart data={d.trends} lk="label" vk="count" height="h-44 sm:h-52" />
-        ) : (
-          <p className="text-sm text-slate-400 text-center py-10">No data for the last 30 days.</p>
-        )}
-      </Section>
-
-      {/* Category + Status side by side */}
-      <div className="grid sm:grid-cols-2 gap-4">
-        <Section icon={PieChart} title="Issues by Category">
-          <DonutChart data={d?.cats} />
-        </Section>
-        <Section icon={PieChart} title="Issues by Status">
-          <DonutChart
-            data={d?.statDist?.map((x) => ({ ...x, _id: STATUS_META[x._id]?.label || x._id }))}
-          />
-        </Section>
-      </div>
-
-      {/* Top issues */}
-      {d?.top?.length > 0 && (
-        <Section icon={Award} title="Most Upvoted Issues">
-          <div className="space-y-2">
-            {d.top.map((issue, i) => (
+          {/* Resolution rate progress bar */}
+          <div className="card p-5">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-slate-700 ">Overall Resolution Rate</p>
+              <p className="text-sm font-bold text-emerald-700 ">{rate}%</p>
+            </div>
+            <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
               <div
-                key={issue._id}
-                className="flex items-center gap-3 py-2 border-b border-slate-50 last:border-0"
-              >
-                <span
-                  className={cn(
-                    'font-display font-bold text-sm w-6 text-center flex-shrink-0',
-                    i === 0
-                      ? 'text-amber-500'
-                      : i === 1
-                        ? 'text-slate-400 '
-                        : i === 2
-                          ? 'text-amber-700 '
-                          : 'text-slate-200 ',
-                  )}
-                >
-                  {i + 1}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-800 truncate">{issue.title}</p>
-                  <p className="text-xs text-slate-400 ">{issue.category}</p>
-                </div>
-                <div className="flex items-center gap-3 text-xs flex-shrink-0">
-                  <span className="flex items-center gap-1 font-semibold text-primary-800 ">
-                    <ChevronUp className="h-3 w-3" />
-                    {issue.upvotes}
-                  </span>
-                  <span className="flex items-center gap-1 text-slate-400 ">
-                    <MessageCircle className="h-3 w-3" />
-                    {issue.commentsCount}
-                  </span>
-                </div>
-              </div>
-            ))}
+                className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full transition-all duration-1000"
+                style={{ width: `${rate}%` }}
+              />
+            </div>
+            <div className="flex justify-between mt-2">
+              <span className="text-xs text-slate-600 ">
+                {d?.sum?.totalIssues ?? 0} total reports
+              </span>
+              <span className="text-xs text-slate-600 ">
+                {d?.sum?.resolvedIssues ?? 0} resolved
+              </span>
+            </div>
           </div>
-        </Section>
-      )}
 
-      {/* Resolution time by category */}
-      {d?.res?.length > 0 && (
-        <Section icon={Clock} title="Avg. Resolution Time by Category">
-          <div className="space-y-3">
-            {d.res.map((r) => {
-              const maxHrs = Math.max(...d.res.map((x) => x.avgResolutionHours), 1)
-              const pct = Math.min(100, (r.avgResolutionHours / maxHrs) * 100)
-              return (
-                <div key={r._id} className="flex items-center gap-3">
-                  <span className="text-xs text-slate-600 w-36 truncate flex-shrink-0">
-                    {r._id}
-                  </span>
-                  <div className="flex-1 bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-primary-800 to-primary-600 rounded-full transition-all duration-700"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <span className="text-xs text-slate-500 w-16 text-right flex-shrink-0 tabular-nums">
-                    {r.avgResolutionHours.toFixed(1)}h
-                  </span>
-                </div>
-              )
-            })}
+          {/* Trend chart */}
+          <Section icon={TrendingUp} title="Issues Reported — Last 30 Days">
+            {d?.trends?.length ? (
+              <BarChart data={d.trends} lk="label" vk="count" height="h-44 sm:h-52" />
+            ) : (
+              <p className="text-sm text-slate-600 text-center py-10">
+                No data for the last 30 days.
+              </p>
+            )}
+          </Section>
+
+          {/* Category + Status side by side */}
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Section icon={PieChart} title="Issues by Category">
+              <DonutChart data={d?.cats} />
+            </Section>
+            <Section icon={PieChart} title="Issues by Status">
+              <DonutChart
+                data={d?.statDist?.map((x) => ({ ...x, _id: STATUS_META[x._id]?.label || x._id }))}
+              />
+            </Section>
           </div>
-        </Section>
+
+          {/* Top issues */}
+          {d?.top?.length > 0 && (
+            <Section icon={Award} title="Most Upvoted Issues">
+              <div className="space-y-2">
+                {d.top.map((issue, i) => (
+                  <div
+                    key={issue._id}
+                    className="flex items-center gap-3 py-2 border-b border-slate-50 last:border-0"
+                  >
+                    <span
+                      className={cn(
+                        'font-display font-bold text-sm w-6 text-center flex-shrink-0',
+                        i === 0
+                          ? 'text-amber-700'
+                          : i === 1
+                            ? 'text-slate-600 '
+                            : i === 2
+                              ? 'text-amber-700 '
+                              : 'text-slate-500 ',
+                      )}
+                    >
+                      {i + 1}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <Link
+                        to={`/issues/${issue._id}`}
+                        className="block text-sm font-medium text-slate-800 truncate hover:underline"
+                      >
+                        {issue.title}
+                      </Link>
+                      <p className="text-xs text-slate-600 ">{issue.category}</p>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs flex-shrink-0">
+                      <span className="flex items-center gap-1 font-semibold text-primary-800 ">
+                        <ChevronUp className="h-3 w-3" />
+                        {issue.upvotes}
+                      </span>
+                      <span className="flex items-center gap-1 text-slate-600 ">
+                        <MessageCircle className="h-3 w-3" />
+                        {issue.commentsCount}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
+
+          {/* Resolution time by category */}
+          {d?.res?.length > 0 && (
+            <Section icon={Clock} title="Avg. Resolution Time by Category">
+              <div className="space-y-3">
+                {d.res.map((r) => {
+                  const maxHrs = Math.max(...d.res.map((x) => x.avgResolutionHours), 1)
+                  const pct = Math.min(100, (r.avgResolutionHours / maxHrs) * 100)
+                  return (
+                    <div key={r._id} className="flex items-center gap-3">
+                      <span className="text-xs text-slate-600 w-36 truncate flex-shrink-0">
+                        {r._id}
+                      </span>
+                      <div className="flex-1 bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-primary-800 to-primary-600 rounded-full transition-all duration-700"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="text-xs text-slate-500 w-16 text-right flex-shrink-0 tabular-nums">
+                        {r.avgResolutionHours.toFixed(1)}h
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </Section>
+          )}
+        </>
       )}
     </div>
   )

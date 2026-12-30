@@ -11,8 +11,9 @@ import {
   Globe,
   ChevronRight,
 } from 'lucide-react'
+import useAuthStore from '../store/authStore'
 import { analyticsApi } from '../api/index'
-import Logo from '../assets/Logo.avif'
+import Logo from '../components/ui/Logo'
 
 const HOW = [
   {
@@ -25,7 +26,7 @@ const HOW = [
     n: '02',
     icon: Clock,
     title: 'Stay in the Loop',
-    desc: 'We send your report straight to the right city department. You can check back anytime to see exactly what they are doing about it.',
+    desc: 'Moderators review your report. Check its status and discuss updates with people in your neighborhood.',
   },
   {
     n: '03',
@@ -42,47 +43,57 @@ const FEATS = [
   },
   {
     icon: Shield,
-    t: 'Verified Results',
-    d: 'We show you exactly when an issue is completely solved, and who took care of it.',
+    t: 'Resolution history',
+    d: 'See when a moderator marks an issue as resolved and check the report for updates.',
   },
   {
     icon: Globe,
-    t: 'Fully Transparent',
-    d: 'Every report is visible to the public. Nothing is hidden behind closed doors.',
+    t: 'Live map',
+    d: 'Explore nearby reports and filter pins by category or status.',
   },
   {
     icon: Users,
     t: 'Community Power',
-    d: 'Join forces with your community to highlight, follow, and discuss local issues together.',
+    d: 'Upvote local issues and share helpful details in the discussion.',
   },
 ]
 
-export default function Landing() {
+function CommunityStats() {
   const [stats, setStats] = useState(null)
   useEffect(() => {
     analyticsApi
       .summary()
       .then((r) => setStats(r.data.data))
-      .catch(() => null)
+      .catch(() => setStats({}))
   }, [])
 
   return (
+    <div className="mt-10 grid grid-cols-3 gap-3 sm:gap-12" aria-busy={!stats}>
+      {[
+        { l: 'Total Issues', v: stats?.totalIssues },
+        { l: 'Active Issues', v: stats?.openIssues },
+        { l: 'Resolved', v: stats?.resolvedIssues },
+      ].map((s) => (
+        <div key={s.l}>
+          <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums">
+            {s.v?.toLocaleString() ?? '—'}
+          </p>
+          <p className="text-sm text-blue-200 mt-0.5">{s.l}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function Landing() {
+  const user = useAuthStore((state) => state.user)
+  const staff = useAuthStore((state) => state.isMod())
+  return (
     <div className="min-h-screen bg-white">
       {/* Hero */}
-      <section className="relative flex min-h-[calc(100svh-3.5rem)] items-center overflow-hidden bg-gradient-to-br from-primary-950 via-primary-800 to-primary-700 text-white sm:block sm:min-h-0">
-        <div
-          className="absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.15) 1px,transparent 1px)',
-            backgroundSize: '48px 48px',
-          }}
-        />
-        <div className="absolute top-24 right-10 h-72 w-72 rounded-full bg-blue-400/20 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 left-0 h-48 w-80 rounded-full bg-emerald-400/10 blur-3xl pointer-events-none" />
-
-        <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center px-5 py-12 text-center sm:px-8 sm:py-28 lg:py-36">
-          <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 backdrop-blur rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium mb-6">
+      <section className="landing-screen landing-hero relative items-center overflow-hidden bg-gradient-to-br from-primary-950 via-primary-800 to-primary-700 text-white ">
+        <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center px-5 py-12 text-center sm:px-8 sm:py-16">
+          <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium mb-6">
             <span className="h-2 w-2 bg-emerald-400 rounded-full animate-pulse flex-shrink-0" />
             Civic platform for better communities
           </div>
@@ -90,15 +101,15 @@ export default function Landing() {
             Your city, <span className="block sm:inline text-blue-300">your voice.</span>
           </h1>
           <p className="text-base sm:text-lg text-blue-100 leading-relaxed mb-8 max-w-xl mx-auto">
-            Report potholes, broken lights, drainage problems — and track them publicly until
-            resolved. Transparent. Accountable. Community-powered.
+            Report potholes, broken lights and drainage problems. See nearby reports on the live map
+            and follow each repair.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link
-              to="/issues/new"
+              to={staff ? '/admin' : '/issues/new'}
               className="btn btn-lg bg-white text-primary-800 hover:bg-blue-50 font-bold shadow-lg"
             >
-              <MapPin className="h-4 w-4" /> Report an Issue
+              <MapPin className="h-4 w-4" /> {staff ? 'Review reports' : 'Report an Issue'}
             </Link>
             <Link
               to="/issues"
@@ -107,28 +118,20 @@ export default function Landing() {
               Browse Issues <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-
-          {stats && (
-            <div className="mt-12 flex flex-wrap justify-center gap-8 sm:gap-12">
-              {[
-                { l: 'Total Issues', v: stats.totalIssues },
-                { l: 'Active Issues', v: stats.openIssues },
-                { l: 'Resolved', v: stats.resolvedIssues },
-              ].map((s) => (
-                <div key={s.l}>
-                  <p className="font-display text-3xl font-bold">{s.v?.toLocaleString()}</p>
-                  <p className="text-sm text-blue-200 mt-0.5">{s.l}</p>
-                </div>
-              ))}
-            </div>
-          )}
+          <Link
+            to="/map"
+            className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-100 hover:underline"
+          >
+            Explore the live map <ArrowRight size={16} />
+          </Link>
+          <CommunityStats />
         </div>
       </section>
 
       {/* How it works */}
       <section
         id="how-it-works"
-        className="max-w-5xl mx-auto px-5 sm:px-8 py-16 sm:py-24 scroll-mt-20"
+        className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-12 sm:py-24 landing-screen"
       >
         <div className="text-center mb-12">
           <p className="text-xs font-bold text-primary-800 uppercase tracking-widest mb-2">
@@ -145,7 +148,7 @@ export default function Landing() {
                 <div className="h-11 w-11 rounded-xl bg-primary-50 flex items-center justify-center flex-shrink-0">
                   <s.icon className="h-5 w-5 text-primary-800" />
                 </div>
-                <span className="font-display text-5xl font-bold text-slate-100 leading-none mt-1">
+                <span className="font-display text-5xl font-bold text-slate-500 leading-none mt-1">
                   {s.n}
                 </span>
               </div>
@@ -157,11 +160,11 @@ export default function Landing() {
       </section>
 
       {/* Features */}
-      <section id="features" className="bg-slate-50 border-y border-slate-200 scroll-mt-20">
+      <section id="features" className="bg-slate-50 border-y border-slate-200 landing-screen">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 py-16 sm:py-24">
           <div className="text-center mb-12">
             <h2 className="font-display text-3xl sm:text-4xl font-bold text-slate-900">
-              Built for accountability
+              What you can do with ResolveX
             </h2>
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -170,8 +173,8 @@ export default function Landing() {
                 <div className="h-10 w-10 rounded-lg bg-primary-800 flex items-center justify-center mb-4">
                   <f.icon className="h-5 w-5 text-white" />
                 </div>
-                <h4 className="font-display font-bold text-slate-900 text-sm mb-1">{f.t}</h4>
-                <p className="text-xs text-slate-500 leading-relaxed">{f.d}</p>
+                <h3 className="font-display font-bold text-slate-900 text-sm mb-1">{f.t}</h3>
+                <p className="text-sm text-slate-600 leading-relaxed">{f.d}</p>
               </div>
             ))}
           </div>
@@ -181,17 +184,23 @@ export default function Landing() {
       {/* CTA */}
       <section
         id="get-started"
-        className="max-w-2xl mx-auto px-5 py-20 sm:py-28 text-center scroll-mt-20"
+        className="max-w-2xl mx-auto px-5 py-20 sm:py-28 text-center landing-screen"
       >
         <h2 className="font-display text-3xl sm:text-4xl font-bold text-slate-900 mb-4">
           See a problem? Report it now.
         </h2>
         <p className="text-slate-500 mb-8 text-sm sm:text-base">
-          Join thousands of citizens making their communities better.
+          {user
+            ? 'Explore the latest reports in your community.'
+            : 'Create an account to report an issue and get updates on its progress.'}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
-          <Link to="/register" className="btn-primary btn btn-lg">
-            Create Free Account <ChevronRight className="h-4 w-4" />
+          <Link
+            to={user ? (staff ? '/admin' : '/issues/new') : '/register'}
+            className="btn-primary btn btn-lg"
+          >
+            {user ? (staff ? 'Review reports' : 'Report an issue') : 'Create Free Account'}{' '}
+            <ChevronRight className="h-4 w-4" />
           </Link>
           <Link to="/issues" className="btn-secondary btn btn-lg">
             Explore Issues
@@ -204,22 +213,20 @@ export default function Landing() {
         <div className="max-w-5xl mx-auto px-5 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <div className="h-6 w-6 rounded bg-primary-800 flex items-center overflow-auto justify-center">
-              <img className="h-full w-full" src={Logo} alt="ResolveX logo" />
+              <Logo size={24} loading="lazy" />
             </div>
             <span className="font-display font-bold text-primary-800">ResolveX</span>
           </div>
-          <p className="text-xs text-slate-400">
-            © {new Date().getFullYear()} ResolveX – Public Civic Issue Platform
-          </p>
-          <div className="flex gap-4 text-xs text-slate-500">
+          <p className="text-xs text-slate-600">© ResolveX – Public Civic Issue Platform</p>
+          <div className="flex gap-4 text-xs text-slate-600">
             <Link to="/issues" className="hover:text-primary-800">
               Browse
             </Link>
             <Link to="/analytics" className="hover:text-primary-800">
               Analytics
             </Link>
-            <Link to="/register" className="hover:text-primary-800">
-              Register
+            <Link to={user ? '/profile' : '/register'} className="hover:text-primary-800">
+              {user ? 'Profile' : 'Register'}
             </Link>
           </div>
         </div>

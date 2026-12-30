@@ -3,7 +3,7 @@ import { Home, ArrowLeft } from 'lucide-react'
 
 export default function NotFound() {
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] flex items-center justify-center px-4">
+    <div className="min-h-[var(--screen)] flex items-center justify-center px-4">
       <div className="text-center max-w-sm animate-slide-up">
         <div className="font-display text-[7rem] sm:text-[9rem] font-bold text-slate-200 leading-none select-none">
           404

@@ -29,6 +29,7 @@ function CommentForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
       <textarea
+        aria-label={placeholder}
         className="input resize-none text-sm"
         rows={3}
         maxLength={1000}
@@ -37,7 +38,7 @@ function CommentForm({
         onChange={(e) => setText(e.target.value)}
       />
       <div className="flex items-center justify-between">
-        <span className="text-xs text-slate-400">{text.length}/1000</span>
+        <span className="text-xs text-slate-600">{text.length}/1000</span>
         <div className="flex gap-2">
           {onCancel && (
             <button type="button" className="btn-ghost btn btn-sm" onClick={onCancel}>
@@ -104,8 +105,8 @@ function CommentItem({ comment, issueId, onRefresh, depth = 0 }) {
         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
           <Avatar src={avatar} name={name} size="xs" />
           <span className="text-sm font-semibold text-slate-800">{name}</span>
-          <span className="text-xs text-slate-400">{timeAgo(comment.createdAt)}</span>
-          {comment.isEdited && <span className="text-[10px] text-slate-400 italic">(edited)</span>}
+          <span className="text-xs text-slate-600">{timeAgo(comment.createdAt)}</span>
+          {comment.isEdited && <span className="text-[10px] text-slate-600 italic">(edited)</span>}
         </div>
 
         {editing ? (
@@ -119,7 +120,7 @@ function CommentItem({ comment, issueId, onRefresh, depth = 0 }) {
           <p
             className={cn(
               'text-sm leading-relaxed',
-              comment.isDeleted ? 'text-slate-400 italic' : 'text-slate-700',
+              comment.isDeleted ? 'text-slate-600 italic' : 'text-slate-700',
             )}
           >
             {comment.text}
@@ -130,7 +131,7 @@ function CommentItem({ comment, issueId, onRefresh, depth = 0 }) {
           <div className="flex items-center gap-3 mt-1.5">
             {canReply && (
               <button
-                className="flex items-center gap-1 text-xs text-slate-400 hover:text-primary-800 transition-colors"
+                className="flex items-center gap-1 text-xs text-slate-600 hover:text-primary-800 transition-colors"
                 onClick={() => setReplying((r) => !r)}
               >
                 <Reply className="h-3 w-3" /> Reply
@@ -138,7 +139,7 @@ function CommentItem({ comment, issueId, onRefresh, depth = 0 }) {
             )}
             {canEdit && (
               <button
-                className="flex items-center gap-1 text-xs text-slate-400 hover:text-primary-800 transition-colors"
+                className="flex items-center gap-1 text-xs text-slate-600 hover:text-primary-800 transition-colors"
                 onClick={() => setEditing(true)}
               >
                 <Edit2 className="h-3 w-3" /> Edit
@@ -146,7 +147,7 @@ function CommentItem({ comment, issueId, onRefresh, depth = 0 }) {
             )}
             {canDel && (
               <button
-                className="flex items-center gap-1 text-xs text-slate-400 hover:text-red-500 transition-colors"
+                className="flex items-center gap-1 text-xs text-slate-600 hover:text-red-500 transition-colors"
                 onClick={handleDelete}
                 disabled={deleting}
               >
@@ -220,7 +221,7 @@ export default function CommentThread({ issueId, comments, onRefresh }) {
         </div>
       )}
       {roots.length === 0 ? (
-        <p className="text-sm text-slate-400 text-center py-6">No comments yet — be the first!</p>
+        <p className="text-sm text-slate-600 text-center py-6">No comments yet — be the first!</p>
       ) : (
         <div className="space-y-px">
           {roots.map((c) => (

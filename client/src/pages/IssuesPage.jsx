@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import Logo from '../assets/Logo.avif'
+import Logo from '../components/ui/Logo'
 import { Link } from 'react-router-dom'
 import {
   PlusCircle,
@@ -24,8 +24,8 @@ import useAuthStore from '../store/authStore'
 
 /* ─── Sort / filter tabs ──────────────────────────────────────── */
 const SORT_TABS = [
-  { key: 'all', icon: Layers, label: 'All' },
-  { key: 'newest', icon: Clock, label: 'New' },
+  { key: 'newest', icon: Layers, label: 'Newest' },
+  { key: 'oldest', icon: Clock, label: 'Oldest' },
   { key: 'most_upvoted', icon: Flame, label: 'Most Upvoted' },
 ]
 
@@ -66,7 +66,7 @@ function QuickNav({ user, isCitizen, summary }) {
         <div className="h-12 rounded-lg bg-gradient-to-r from-primary-950 via-primary-800 to-primary-700 mb-3" />
         <div className="flex items-center gap-2 mb-2">
           <div className="h-8 w-8 -mt-7 rounded-lg border-2 border-white bg-primary-800 flex items-center justify-center shadow flex-shrink-0 overflow-auto">
-            <img className="h-full w-full" src={Logo} alt="ResolveX logo" />
+            <Logo />
           </div>
           <p className="font-display font-bold text-slate-900 text-sm mt-0.5">ResolveX</p>
         </div>
@@ -93,9 +93,9 @@ function QuickNav({ user, isCitizen, summary }) {
           <div className="space-y-2">
             {[
               { label: 'Total Issues', value: summary.totalIssues, color: 'text-slate-700 ' },
-              { label: 'Open', value: summary.openIssues, color: 'text-amber-600 ' },
+              { label: 'Open', value: summary.openIssues, color: 'text-amber-700 ' },
               { label: 'In Progress', value: summary.inProgressIssues, color: 'text-blue-600 ' },
-              { label: 'Resolved', value: summary.resolvedIssues, color: 'text-emerald-600 ' },
+              { label: 'Resolved', value: summary.resolvedIssues, color: 'text-emerald-700 ' },
             ].map((s) => (
               <div key={s.label} className="flex items-center justify-between">
                 <span className="text-xs text-slate-500 ">{s.label}</span>
@@ -143,10 +143,10 @@ function RightPanel({ filters, setField }) {
       <div className="card p-4">
         <div className="flex items-center gap-2 mb-3">
           <Info className="h-4 w-4 text-primary-800 flex-shrink-0" />
-          <h3 className="font-display font-bold text-slate-900 text-sm">About this Feed</h3>
+          <h2 className="font-display font-bold text-slate-900 text-sm">About this Feed</h2>
         </div>
         <p className="text-xs text-slate-500 leading-relaxed">
-          Every report is visible to the community and sent to local authorities for action.
+          Browse public reports, upvote local priorities and follow the latest status updates.
         </p>
       </div>
 
@@ -154,7 +154,7 @@ function RightPanel({ filters, setField }) {
       <div className="card p-4">
         <div className="flex items-center gap-2 mb-3">
           <Tag className="h-4 w-4 text-primary-800 flex-shrink-0" />
-          <h3 className="font-display font-bold text-slate-900 text-sm">Browse by Category</h3>
+          <h2 className="font-display font-bold text-slate-900 text-sm">Browse by Category</h2>
         </div>
         <div className="space-y-0.5">
           {CATEGORIES.slice(0, 9).map((c) => (
@@ -178,7 +178,7 @@ function RightPanel({ filters, setField }) {
       <div className="card p-4">
         <div className="flex items-center gap-2 mb-3">
           <Filter className="h-4 w-4 text-primary-800 flex-shrink-0" />
-          <h3 className="font-display font-bold text-slate-900 text-sm">Filter by Status</h3>
+          <h2 className="font-display font-bold text-slate-900 text-sm">Filter by Status</h2>
         </div>
         <div className="space-y-0.5">
           {Object.entries(STATUS_META).map(([k, v]) => (
@@ -229,33 +229,38 @@ export default function IssuesPage() {
       .catch(() => null)
   }, [])
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      // "all" sort key → send as newest (no special sort, just all records)
-      const effectiveFilters = { ...dbFilters }
-      if (effectiveFilters.sort === 'all') delete effectiveFilters.sort
-      const params = Object.fromEntries(
-        Object.entries(effectiveFilters).filter(([, v]) => v != null && v !== ''),
-      )
-      const r = await issuesApi.list(params)
-      setIssues(r.data.data)
-      setMeta(r.data.meta)
-      const map = {}
-      r.data.data.forEach((i) => {
-        map[i._id] = !!i.hasUpvoted
-      })
-      setUpvoted((prev) => ({ ...prev, ...map }))
-    } catch (e) {
-      notify.error(getErr(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [dbFilters])
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(
+    async (signal) => {
+      setFailed(false)
+      setLoading(true)
+      try {
+        const params = Object.fromEntries(
+          Object.entries(dbFilters).filter(([, v]) => v != null && v !== ''),
+        )
+        const r = await issuesApi.list(params, signal)
+        if (signal?.aborted) return
+        setIssues(r.data.data)
+        setMeta(r.data.meta)
+        const map = {}
+        r.data.data.forEach((i) => {
+          map[i._id] = !!i.hasUpvoted
+        })
+        setUpvoted((prev) => ({ ...prev, ...map }))
+      } catch {
+        if (!signal?.aborted) setFailed(true)
+      } finally {
+        if (!signal?.aborted) setLoading(false)
+      }
+    },
+    [dbFilters],
+  )
 
   useEffect(() => {
-    load()
-  }, [load])
+    const controller = new AbortController()
+    load(controller.signal)
+    return () => controller.abort()
+  }, [load, user?.id])
 
   const handleUpvote = async (issueId) => {
     if (!user) {
@@ -308,22 +313,24 @@ export default function IssuesPage() {
   const pages = meta?.totalPages || 1
 
   return (
-    <div className="page-wrap">
+    <div className="space-y-5">
       {/* Header banner */}
       <div className="card overflow-hidden">
         <div className="h-16 sm:h-20 bg-gradient-to-r from-primary-950 via-primary-800 to-primary-700" />
         <div className="px-4 sm:px-5 pb-4 pt-3 flex flex-col sm:flex-row sm:items-end gap-3">
           <div className="flex items-center gap-3">
             <div className="-mt-6 sm:-mt-8 h-12 w-12 sm:h-14 sm:w-14 rounded-xl border-4 border-white bg-primary-800 flex items-center justify-center shadow-lg flex-shrink-0 overflow-auto">
-              <img className="h-full w-full" src={Logo} alt="ResolveX logo" />
+              <Logo size={56} alt="ResolveX" />
             </div>
             <div>
               <h1 className="font-display font-bold text-slate-900 text-lg sm:text-xl">
                 Civic Issues Feed
               </h1>
               <p className="text-xs text-slate-500 ">
-                {meta ? `${meta.total.toLocaleString()} reports` : 'Loading...'} · Community
-                platform
+                {meta ? `${meta.total.toLocaleString()} reports` : 'Loading...'} ·{' '}
+                <Link className="text-primary-800 font-semibold" to="/map">
+                  View live map
+                </Link>
               </p>
             </div>
           </div>
@@ -336,13 +343,15 @@ export default function IssuesPage() {
       </div>
 
       {/* Stats strip */}
-      {summary && (
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <StatCard label="Total" value={summary.totalIssues} color="text-slate-700 " />
-          <StatCard label="Open" value={summary.openIssues} color="text-amber-600 " />
-          <StatCard label="Resolved" value={summary.resolvedIssues} color="text-emerald-600 " />
-        </div>
-      )}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <StatCard label="Total" value={summary?.totalIssues ?? '—'} color="text-slate-700 " />
+        <StatCard label="Open" value={summary?.openIssues ?? '—'} color="text-amber-700 " />
+        <StatCard
+          label="Resolved"
+          value={summary?.resolvedIssues ?? '—'}
+          color="text-emerald-700 "
+        />
+      </div>
 
       {/* Three-column layout */}
       <div className="flex gap-4 items-start">
@@ -359,6 +368,8 @@ export default function IssuesPage() {
                 {SORT_TABS.map((t) => (
                   <button
                     key={t.key}
+                    aria-label={t.label}
+                    aria-pressed={filters.sort === t.key}
                     onClick={() => setSort(t.key)}
                     className={cn(
                       'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors',
@@ -377,10 +388,11 @@ export default function IssuesPage() {
 
               {/* Search bar (desktop) */}
               <div className="relative hidden sm:flex items-center">
-                <Search className="absolute left-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+                <Search className="absolute left-2.5 h-3.5 w-3.5 text-slate-600 pointer-events-none" />
                 <input
                   ref={searchRef}
-                  className="w-48 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-7 py-1.5 text-xs placeholder:text-slate-400 text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-800 focus:border-transparent transition-all focus:w-56"
+                  aria-label="Search issues"
+                  className="w-48 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-7 py-1.5 text-xs placeholder:text-slate-600 text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-800 focus:border-transparent transition-all focus:w-56"
                   placeholder="Search issues..."
                   value={search}
                   onChange={(e) => {
@@ -390,7 +402,8 @@ export default function IssuesPage() {
                 />
                 {search && (
                   <button
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-600"
                     onClick={() => setSearch('')}
                   >
                     <X className="h-3 w-3" />
@@ -400,6 +413,8 @@ export default function IssuesPage() {
 
               {/* Filter toggle */}
               <button
+                aria-label="Filter issues"
+                aria-expanded={showFilters}
                 onClick={() => setShowFilters(!showFilters)}
                 className={cn(
                   'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors',
@@ -417,8 +432,9 @@ export default function IssuesPage() {
 
           {/* Mobile search */}
           <div className="sm:hidden relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
             <input
+              aria-label="Search issues"
               className="input text-sm pl-9"
               placeholder="Search issues..."
               value={search}
@@ -429,7 +445,8 @@ export default function IssuesPage() {
             />
             {search && (
               <button
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600"
                 onClick={() => setSearch('')}
               >
                 <X className="h-4 w-4" />
@@ -442,8 +459,11 @@ export default function IssuesPage() {
             <div className="card p-4 animate-slide-up space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="field">
-                  <label className="label text-xs">Category</label>
+                  <label htmlFor="category" className="label text-xs">
+                    Category
+                  </label>
                   <Select
+                    id="category"
                     value={filters.category || ''}
                     onChange={(e) => setField('category', e.target.value)}
                     className="text-sm py-2"
@@ -457,8 +477,11 @@ export default function IssuesPage() {
                   </Select>
                 </div>
                 <div className="field">
-                  <label className="label text-xs">Status</label>
+                  <label htmlFor="status" className="label text-xs">
+                    Status
+                  </label>
                   <Select
+                    id="status"
                     value={filters.status || ''}
                     onChange={(e) => setField('status', e.target.value)}
                     className="text-sm py-2"
@@ -472,8 +495,11 @@ export default function IssuesPage() {
                   </Select>
                 </div>
                 <div className="field">
-                  <label className="label text-xs">Per page</label>
+                  <label htmlFor="limit" className="label text-xs">
+                    Per page
+                  </label>
                   <Select
+                    id="limit"
                     value={filters.limit || 20}
                     onChange={(e) => setField('limit', Number(e.target.value))}
                     className="text-sm py-2"
@@ -512,7 +538,14 @@ export default function IssuesPage() {
           )}
 
           {/* Issues list */}
-          {loading ? (
+          {failed ? (
+            <div className="card p-6" role="alert">
+              Could not load reports.{' '}
+              <button className="btn btn-secondary" onClick={() => load()}>
+                Retry
+              </button>
+            </div>
+          ) : loading ? (
             <div className="space-y-3">
               {Array.from({ length: 5 }).map((_, i) => (
                 <SkeletonCard key={i} />
@@ -569,6 +602,8 @@ export default function IssuesPage() {
                   return (
                     <button
                       key={p}
+                      aria-label={`Page ${p}`}
+                      aria-current={filters.page === p ? 'page' : undefined}
                       onClick={() => setFilters((f) => ({ ...f, page: p }))}
                       className={cn(
                         'h-8 w-8 rounded-lg text-sm font-semibold transition-colors',

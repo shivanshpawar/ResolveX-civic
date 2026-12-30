@@ -7,18 +7,25 @@ export const authApi = {
   logout: () => api.post('/auth/logout'),
   refresh: () => api.post('/auth/refresh'),
   me: () => api.get('/auth/me'),
+  session: () => api.post('/auth/session'),
 }
 
 // Issues
 export const issuesApi = {
-  list: (p) => api.get('/issues', { params: p }),
+  list: (p, signal) => api.get('/issues', { params: p, signal }),
+  pins: (cursor, signal) => api.get('/issues/map', { params: { cursor }, signal }),
+  reverse: (latitude, longitude, signal) =>
+    api.post('/issues/reverse-geocode', { latitude, longitude }, { signal }),
   getById: (id) => api.get(`/issues/${id}`),
   create: (d) => api.post('/issues', d),
   update: (id, d) => api.patch(`/issues/${id}`, d),
   delete: (id) => api.delete(`/issues/${id}`),
   upvote: (id) => api.post(`/issues/${id}/upvote`),
   uploadImages: (id, fd) =>
-    api.post(`/issues/${id}/images`, fd, { headers: { 'Content-Type': 'multipart/form-data' } }),
+    api.post(`/issues/${id}/images`, fd, {
+      timeout: 120000,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
   deleteImage: (id, fileId) => api.delete(`/issues/${id}/images/${fileId}`),
   nearby: (p) => api.get('/issues/nearby/search', { params: p }),
 }
@@ -61,10 +68,10 @@ export const analyticsApi = {
 // Admin
 export const adminApi = {
   stats: () => api.get('/admin/stats'),
-  issues: (p) => api.get('/admin/issues', { params: p }),
+  issues: (params, signal) => api.get('/admin/issues', { params, signal }),
   moderate: (id, d) => api.patch(`/admin/issues/${id}`, d),
   bulkModerate: (d) => api.post('/admin/issues/bulk-moderate', d),
-  users: () => api.get('/admin/users'),
+  users: (params, signal) => api.get('/admin/users', { params, signal }),
   updateRole: (id, role) => api.patch(`/admin/users/${id}/role`, { role }),
   suspendUser: (id, suspended) => api.patch(`/admin/users/${id}/suspend`, { suspended }),
 }

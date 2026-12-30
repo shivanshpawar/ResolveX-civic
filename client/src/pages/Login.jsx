@@ -5,7 +5,7 @@ import useAuthStore from '../store/authStore'
 import { ErrorAlert, Spinner } from '../components/ui/index'
 import { getErr } from '../utils/helpers'
 import { toast } from 'react-toastify'
-import Logo from '../assets/Logo.avif'
+import Logo from '../components/ui/Logo'
 
 export default function Login() {
   const [f, setF] = useState({ email: '', password: '' })
@@ -33,11 +33,11 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] flex items-center justify-center px-4 py-8">
+    <div className="min-h-[var(--screen)] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-sm animate-slide-up">
         <div className="text-center mb-7">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary-800 mb-4 shadow-lg overflow-auto">
-            <img className="h-full w-full" src={Logo} alt="ResolveX logo" />
+            <Logo size={48} alt="ResolveX" />
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
             Welcome back
@@ -79,20 +79,30 @@ export default function Login() {
                 />
                 <button
                   type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label={show ? 'Hide password' : 'Show password'}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 grid h-10 w-10 place-items-center rounded-lg text-slate-600 hover:text-primary-800"
                   onClick={() => setShow(!show)}
                 >
                   {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
-            <button type="submit" className="btn-primary btn w-full btn-lg mt-1" disabled={busy}>
+            <button
+              type="submit"
+              aria-label="Log in"
+              className="btn-primary btn w-full btn-lg mt-1"
+              disabled={busy}
+            >
               {busy ? <Spinner size="sm" /> : 'Log in'}
             </button>
           </form>
           <p className="text-center text-sm text-slate-500 mt-5">
             Don't have an account?{' '}
-            <Link to="/register" className="font-semibold text-primary-800 hover:underline">
+            <Link
+              to="/register"
+              state={loc.state}
+              className="font-semibold text-primary-800 hover:underline"
+            >
               create one
             </Link>
           </p>

@@ -1,67 +1,61 @@
-import { useState, useEffect } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import Navbar from './Navbar'
-import Sidebar from './Sidebar'
-
-// These pages get full-width treatment (landing, auth)
-const FULL_WIDTH = ['/', '/login', '/register']
-
-// Sidebar hidden ONLY on landing & auth pages
-const NO_SIDEBAR = ['/', '/login', '/register']
+import { Sidebar, BottomNav } from './Sidebar'
+import { usePageMetadata } from '../../hooks/usePageMetadata'
 
 export default function Layout() {
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem('rx-sidebar-collapsed') === 'true'
-    } catch {
-      return false
-    }
-  })
-  const { pathname } = useLocation()
-
-  const showSidebar = !NO_SIDEBAR.includes(pathname)
-  const showMobileDrawer = mobileOpen
+  usePageMetadata()
+  const [collapsed, setCollapsed] = useState(false)
+  const { pathname, hash } = useLocation()
+  const action = useNavigationType()
+  const previousPath = useRef(pathname)
+  const path = pathname.replace(/\/+$/, '') || '/'
+  const showSidebar = !['/', '/login', '/register'].includes(path)
+  const margin = showSidebar ? (collapsed ? 'lg:ml-16' : 'lg:ml-56') : ''
 
   useEffect(() => {
     try {
-      localStorage.setItem('rx-sidebar-collapsed', String(collapsed))
+      setCollapsed(localStorage.getItem('rx-sidebar-collapsed') === 'true')
     } catch {
-      // Sidebar preference is optional when storage is unavailable.
+      /* Storage is optional. */
     }
-  }, [collapsed])
+  }, [])
+  function toggle() {
+    setCollapsed(!collapsed)
+    try {
+      localStorage.setItem('rx-sidebar-collapsed', String(!collapsed))
+    } catch {
+      /* Keep the choice for this session. */
+    }
+  }
 
   useEffect(() => {
-    setMobileOpen(false)
-  }, [pathname])
-
-  const ml = showSidebar ? (collapsed ? 'lg:ml-16' : 'lg:ml-56') : ''
+    const changed = previousPath.current !== pathname
+    previousPath.current = pathname
+    if (changed && !hash && action !== 'POP') window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [pathname, hash, action])
 
   return (
-    <div className="min-h-screen bg-slate-50 ">
-      <Navbar onMenu={() => setMobileOpen((isOpen) => !isOpen)} menuOpen={mobileOpen} />
-
-      <div className="flex">
-        {(showSidebar || showMobileDrawer) && (
-          <Sidebar
-            open={mobileOpen}
-            collapsed={showSidebar ? collapsed : false}
-            mobileOnly={!showSidebar}
-            onClose={() => setMobileOpen(false)}
-            onToggleCollapse={() => setCollapsed((c) => !c)}
-          />
-        )}
-
-        <main className={`flex-1 min-w-0 transition-all duration-250 ${ml}`}>
-          {FULL_WIDTH.includes(pathname) ? (
+    <div className="min-h-screen bg-slate-50 pb-[var(--bottom-bar)]">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-3"
+      >
+        Skip to content
+      </a>
+      <Navbar />
+      {showSidebar && <Sidebar collapsed={collapsed} onToggleCollapse={toggle} />}
+      <main id="main" tabIndex={-1} className={`min-w-0 scroll-mt-16 ${margin}`}>
+        {showSidebar && path !== '/map' ? (
+          <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-6 max-w-6xl mx-auto">
             <Outlet />
-          ) : (
-            <div className="px-4 sm:px-6 lg:px-8 py-5 sm:py-6 max-w-6xl mx-auto">
-              <Outlet />
-            </div>
-          )}
-        </main>
-      </div>
+          </div>
+        ) : (
+          <Outlet />
+        )}
+      </main>
+      <BottomNav />
     </div>
   )
 }

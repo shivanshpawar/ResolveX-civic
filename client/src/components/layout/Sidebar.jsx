@@ -1,179 +1,151 @@
-import { NavLink, Link } from 'react-router-dom'
+import { NavLink, Link, useLocation } from 'react-router-dom'
 import {
   Home,
-  MapPin,
+  List,
+  Map,
   PlusCircle,
-  User,
   Shield,
   BarChart2,
-  Bell,
-  TrendingUp,
   ChevronLeft,
   ChevronRight,
-  Eye,
+  Bell,
+  User,
 } from 'lucide-react'
 import useAuthStore from '../../store/authStore'
 import useNotifStore from '../../store/notifStore'
 import { Avatar } from '../ui/index'
 import { cn } from '../../utils/helpers'
 
-const citizenLinks = [
-  { to: '/issues', icon: Home, label: 'Home Feed', end: true },
-  { to: '/issues/new', icon: PlusCircle, label: 'Report Issue', end: true },
-  { to: '/analytics', icon: TrendingUp, label: 'Analytics', end: true },
-  { to: '/notifications', icon: Bell, label: 'Notifications', end: true },
-  { to: '/profile', icon: User, label: 'Profile', end: true },
-]
+function links(staff) {
+  return [
+    { to: '/', label: 'Home', icon: Home },
+    { to: '/issues', label: 'Feed', icon: List },
+    staff
+      ? { to: '/admin', label: 'Admin', icon: Shield }
+      : { to: '/issues/new', label: 'Report', icon: PlusCircle },
+    { to: '/map', label: 'Map', icon: Map },
+    { to: staff ? '/admin/analytics' : '/analytics', label: 'Analytics', icon: BarChart2 },
+  ]
+}
 
-const modLinks = [
-  { to: '/issues', icon: Eye, label: 'Issues Feed', end: true },
-  { to: '/admin', icon: Shield, label: 'Admin Panel', end: true },
-  { to: '/admin/analytics', icon: BarChart2, label: 'Analytics', end: true },
-  { to: '/profile', icon: User, label: 'Profile', end: true },
-]
-
-const guestLinks = [
-  { to: '/issues', icon: MapPin, label: 'Browse Issues', end: true },
-  { to: '/analytics', icon: TrendingUp, label: 'Analytics', end: true },
-]
-
-export default function Sidebar({ open, collapsed, mobileOnly, onClose, onToggleCollapse }) {
-  const { user, isMod, isAdmin } = useAuthStore()
-  const { unread } = useNotifStore()
-
-  const links = !user ? guestLinks : isMod() ? modLinks : citizenLinks
-
-  const statusColor = isAdmin()
-    ? 'bg-red-500'
-    : isMod()
-      ? 'bg-amber-500'
-      : user
-        ? 'bg-emerald-500'
-        : 'bg-slate-400'
-
-  const lc = ({ isActive }) =>
-    cn(
-      'flex items-center gap-3 rounded-xl transition-all duration-150 font-medium text-sm group relative',
-      collapsed ? 'px-0 py-2.5 justify-center w-10 mx-auto' : 'px-3 py-2.5',
-      isActive
-        ? 'bg-primary-800 text-white shadow-sm'
-        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 ',
-    )
-
+export function BottomNav() {
+  const staff = useAuthStore((state) => state.isMod())
+  const { pathname } = useLocation()
   return (
-    <>
-      {/* Mobile overlay */}
-      {open && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={onClose} />}
-
-      <aside
-        className={cn(
-          'fixed right-0 top-14 sm:top-16 z-30 lg:left-0 lg:right-auto',
-          'h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)]',
-          'bg-white border-l border-slate-200 lg:border-l-0 lg:border-r ',
-          'flex flex-col min-h-0 transition-all duration-250 overflow-hidden',
-          collapsed ? 'w-16' : 'w-56',
-          open ? 'translate-x-0' : 'translate-x-full lg:translate-x-0',
-          mobileOnly && 'lg:hidden',
-        )}
-      >
-        {/* Mobile header */}
-        {/* <div className="flex items-center justify-between px-4 py-3 lg:hidden border-b border-slate-100 ">
- <span className="font-display font-bold text-primary-800 text-sm">Menu</span>
- <button onClick={onClose} className="p-1 rounded hover:bg-slate-100 text-slate-500">
- <X className="h-4 w-4" />
- </button>
- </div> */}
-
-        {/* Collapse toggle */}
-        <div
-          className={cn(
-            'hidden lg:flex pt-3 pb-2',
-            collapsed ? 'justify-center' : 'justify-end  pr-3',
-          )}
-        >
-          <button
-            onClick={onToggleCollapse}
-            className="h-7 w-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-400 hover:text-primary-800 transition-colors shadow-sm"
-            title={collapsed ? 'Expand' : 'Collapse'}
-          >
-            {collapsed ? (
-              <ChevronRight className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronLeft className="h-3.5 w-3.5" />
-            )}
-          </button>
-        </div>
-
-        {/* Nav links */}
-        <nav
-          className={cn(
-            'flex-1 min-h-0 overflow-y-auto overscroll-contain py-2 space-y-0.5 sidebar-scroll',
-            collapsed ? 'px-1' : 'px-3',
-          )}
-        >
-          {links.map((l) => (
-            <NavLink key={l.to} to={l.to} className={lc} onClick={onClose} end={l.end}>
-              <l.icon className="h-4 w-4 flex-shrink-0" />
-              {!collapsed && <span className="flex-1">{l.label}</span>}
-              {!collapsed && l.to === '/notifications' && unread > 0 && (
-                <span className="h-4 min-w-[16px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center flex-shrink-0">
-                  {unread > 9 ? '9+' : unread}
-                </span>
-              )}
-              {collapsed && l.to === '/notifications' && unread > 0 && (
-                <span className="absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-red-500 flex-shrink-0" />
-              )}
-              {collapsed && (
-                <div className="absolute left-full ml-3 px-2.5 py-1.5 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-50 transition-opacity border ">
-                  {l.label}
-                </div>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* User card at bottom */}
-        {user && (
-          <div
+    <nav
+      aria-label="Mobile navigation"
+      className="bottom-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white lg:hidden"
+    >
+      {links(staff).map(({ to, label, icon: Icon }) => {
+        const selected =
+          to === pathname ||
+          (label === 'Feed' && /^\/issues\/(?!new$)/.test(pathname)) ||
+          (label === 'Analytics' && pathname === '/analytics')
+        return (
+          <NavLink
+            key={to}
+            to={to}
+            end
             className={cn(
-              'border-t border-slate-100 ',
-              collapsed ? 'py-3 flex justify-center' : 'p-3',
+              'flex min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-semibold',
+              selected ? 'text-primary-800' : 'text-slate-600',
             )}
           >
-            {collapsed ? (
-              <Link to="/profile" className="relative">
-                <Avatar src={user.avatarUrl} name={user.fullName} size="sm" />
-                <span
-                  className={cn(
-                    'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ',
-                    statusColor,
-                  )}
-                />
-              </Link>
-            ) : (
-              <Link
-                to="/profile"
-                className="flex items-center gap-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 px-3 py-2.5 transition-colors"
-                onClick={onClose}
-              >
-                <div className="relative flex-shrink-0">
-                  <Avatar src={user.avatarUrl} name={user.fullName} size="sm" />
-                  <span
-                    className={cn(
-                      'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ',
-                      statusColor,
-                    )}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-slate-800 truncate">{user.fullName}</p>
-                  <p className="text-[10px] text-slate-500 capitalize">{user.role}</p>
-                </div>
-              </Link>
-            )}
-          </div>
+            <span
+              className={cn(
+                'flex h-7 w-12 items-center justify-center rounded-full',
+                selected && 'bg-blue-100',
+                label === 'Report' && 'bg-primary-800 text-white',
+              )}
+            >
+              <Icon aria-hidden="true" size={19} />
+            </span>
+            {label}
+          </NavLink>
+        )
+      })}
+    </nav>
+  )
+}
+
+export function Sidebar({ collapsed, onToggleCollapse }) {
+  const { user, isMod } = useAuthStore()
+  const unread = useNotifStore((s) => s.unread)
+  const items = links(isMod())
+    .slice(1)
+    .filter((item) => user || item.label !== 'Report')
+  if (user)
+    items.push(
+      { to: '/notifications', label: 'Notifications', icon: Bell },
+      { to: '/profile', label: 'Profile', icon: User },
+    )
+  const Toggle = collapsed ? ChevronRight : ChevronLeft
+  return (
+    <aside
+      className={cn(
+        'fixed bottom-0 left-0 top-16 z-30 hidden flex-col border-r border-slate-200 bg-white pb-4 lg:flex',
+        collapsed ? 'w-16' : 'w-56',
+      )}
+    >
+      <button
+        onClick={onToggleCollapse}
+        className={cn(
+          'my-3 flex items-center rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-100',
+          collapsed ? 'self-center' : 'mx-2 justify-between pl-3 pr-1',
         )}
-      </aside>
-    </>
+        aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+        aria-expanded={!collapsed}
+      >
+        {!collapsed && <span>Navigation</span>}
+        <Toggle aria-hidden="true" className="h-8 w-8 rounded-lg border border-slate-200 p-2" />
+      </button>
+      <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-2">
+        {items.map(({ to, icon: Icon, label }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end
+            aria-label={label}
+            title={label}
+            className={({ isActive }) =>
+              cn(
+                'relative flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-semibold',
+                collapsed && 'justify-center',
+                isActive ? 'bg-primary-800 text-white' : 'text-slate-600 hover:bg-slate-100',
+              )
+            }
+          >
+            <Icon size={18} />
+            {!collapsed &&
+              (label === 'Report' ? 'Report issue' : label === 'Map' ? 'Live map' : label)}
+            {label === 'Notifications' && unread > 0 && (
+              <span
+                className={cn(
+                  'rounded-full bg-red-600 text-xs text-white',
+                  collapsed ? 'absolute right-1 top-1 h-2 w-2' : 'ml-auto px-2',
+                )}
+              >
+                {!collapsed && unread}
+              </span>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+      {user && (
+        <Link
+          to="/profile"
+          className="mx-2 flex items-center justify-center gap-2 rounded-xl bg-slate-50 p-2"
+          aria-label="My profile"
+        >
+          <Avatar src={user.avatarUrl} name={user.fullName} size="sm" />
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">{user.fullName}</p>
+              <p className="text-xs capitalize text-slate-600">{user.role}</p>
+            </div>
+          )}
+        </Link>
+      )}
+    </aside>
   )
 }

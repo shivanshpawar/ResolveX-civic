@@ -18,6 +18,80 @@ import { StatusBadge, Spinner, Avatar, Select, Modal } from '../components/ui/in
 import { timeAgo, fmtDate, getErr, STATUS_META } from '../utils/helpers'
 import useAuthStore from '../store/authStore'
 import { toast } from 'react-toastify'
+import { useDebounce } from '../hooks/useDebounce'
+
+function useAdminList(fetchPage) {
+  const [params, setParams] = useState({ page: 1, search: '', status: '' })
+  const [rows, setRows] = useState([])
+  const [meta, setMeta] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [version, setVersion] = useState(0)
+  const { page, search, status } = params
+  const query = useDebounce(search.trim(), 300)
+  useEffect(() => {
+    if (query !== search.trim()) return
+    const controller = new AbortController()
+    const { signal } = controller
+    setLoading(true)
+    fetchPage({ page, limit: 50, search: query || undefined, status: status || undefined }, signal)
+      .then(({ data }) => {
+        if (signal.aborted) return
+        if (page > 1 && !data.data.length) {
+          setParams((prev) => ({ ...prev, page: Math.max(1, data.meta.totalPages) }))
+          return
+        }
+        setRows(data.data)
+        setMeta(data.meta)
+      })
+      .catch((error) => {
+        if (signal.aborted) return
+        setRows([])
+        setMeta(null)
+        toast.error(getErr(error))
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [fetchPage, page, query, search, status, version])
+  const update = (changes) => setParams((prev) => ({ ...prev, page: 1, ...changes }))
+  const pending = loading || query !== search.trim()
+  const pager = !pending && meta?.totalPages > 1 && (
+    <nav
+      aria-label="Table pages"
+      className="flex flex-wrap items-center justify-between gap-2 text-sm"
+    >
+      <button
+        className="btn btn-secondary btn-sm"
+        disabled={page === 1}
+        onClick={() => update({ page: page - 1 })}
+      >
+        Previous
+      </button>
+      <span role="status">
+        {page} of {meta.totalPages}
+      </span>
+      <button
+        className="btn btn-secondary btn-sm"
+        disabled={page >= meta.totalPages}
+        onClick={() => update({ page: page + 1 })}
+      >
+        Next
+      </button>
+    </nav>
+  )
+  return {
+    filtered: rows,
+    loading: pending,
+    total: meta?.total,
+    pager,
+    search,
+    fStatus: status,
+    setSearch: (search) => update({ search }),
+    setFStatus: (status) => update({ status }),
+    load: () => setVersion((v) => v + 1),
+  }
+}
 
 function StatCard({ label, value, accent, icon: Icon, bg, trend }) {
   return (
@@ -67,11 +141,10 @@ function TabBtn({ active, onClick, icon: Icon, children, badge }) {
 }
 
 /* ── Issues Tab ──────────────────────────────────────────────────── */
-function IssuesTab() {
-  const [issues, setIssues] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [fStatus, setFStatus] = useState('')
-  const [search, setSearch] = useState('')
+function IssuesTab({ onChange }) {
+  const { filtered, search, setSearch, loading, pager, fStatus, setFStatus, load } = useAdminList(
+    adminApi.issues,
+  )
   const [selected, setSelected] = useState([])
   const [bulkStatus, setBulkSt] = useState('in_review')
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -80,30 +153,9 @@ function IssuesTab() {
   const [rejReason, setRej] = useState('')
   const [modBusy, setModBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const params = {}
-      if (fStatus) params.status = fStatus
-      const r = await adminApi.issues(params)
-      setIssues(r.data.data)
-    } catch (e) {
-      toast.error(getErr(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [fStatus])
-
   useEffect(() => {
-    load()
-  }, [load])
-
-  const filtered = issues.filter(
-    (i) =>
-      !search ||
-      i.title.toLowerCase().includes(search.toLowerCase()) ||
-      i.location.toLowerCase().includes(search.toLowerCase()),
-  )
+    setSelected([])
+  }, [filtered, search, fStatus, loading])
 
   const toggle = (id) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
@@ -117,6 +169,7 @@ function IssuesTab() {
       toast.success(`${selected.length} issues → ${bulkStatus}`)
       setSelected([])
       load()
+      onChange()
     } catch (e) {
       toast.error(getErr(e))
     } finally {
@@ -134,6 +187,7 @@ function IssuesTab() {
       toast.success('Issue updated')
       setModModal(null)
       load()
+      onChange()
     } catch (e) {
       toast.error(getErr(e))
     } finally {
@@ -149,6 +203,8 @@ function IssuesTab() {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
           <input
             className="input pl-8 text-sm w-44 py-2"
+            aria-label="Search issues"
+            maxLength={140}
             placeholder="Search issues…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -156,6 +212,7 @@ function IssuesTab() {
           {search && (
             <button
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-label="Clear search"
               onClick={() => setSearch('')}
             >
               <X className="h-3 w-3" />
@@ -163,6 +220,7 @@ function IssuesTab() {
           )}
         </div>
         <Select
+          aria-label="Filter by status"
           value={fStatus}
           onChange={(e) => setFStatus(e.target.value)}
           className="text-sm w-36 py-2"
@@ -174,7 +232,7 @@ function IssuesTab() {
             </option>
           ))}
         </Select>
-        <button className="btn-ghost btn btn-sm ml-auto" onClick={load}>
+        <button className="btn-ghost btn btn-sm ml-auto" aria-label="Refresh table" onClick={load}>
           <RefreshCw className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -185,6 +243,7 @@ function IssuesTab() {
           <CheckSquare className="h-4 w-4 text-primary-800 flex-shrink-0" />
           <span className="text-sm font-bold text-primary-800">{selected.length} selected</span>
           <Select
+            aria-label="Bulk status"
             value={bulkStatus}
             onChange={(e) => setBulkSt(e.target.value)}
             className="text-xs w-32 py-1.5"
@@ -218,6 +277,7 @@ function IssuesTab() {
                   <th className="px-3 py-3 w-8">
                     <input
                       type="checkbox"
+                      aria-label="Select all issues on this page"
                       checked={allChk}
                       onChange={() => setSelected(allChk ? [] : filtered.map((i) => i._id))}
                       className="rounded accent-primary-800"
@@ -246,6 +306,7 @@ function IssuesTab() {
                     <td className="px-3 py-3">
                       <input
                         type="checkbox"
+                        aria-label={'Select ' + i.title}
                         checked={selected.includes(i._id)}
                         onChange={() => toggle(i._id)}
                         className="rounded accent-primary-800"
@@ -280,7 +341,7 @@ function IssuesTab() {
                           onClick={() => {
                             setModModal(i)
                             setNewSt(i.status)
-                            setRej('')
+                            setRej(i.rejectionReason || '')
                           }}
                         >
                           Update Status
@@ -299,6 +360,7 @@ function IssuesTab() {
       )}
 
       {/* Moderate modal */}
+      {pager}
       <Modal
         open={!!modModal}
         onClose={() => setModModal(null)}
@@ -350,32 +412,14 @@ function IssuesTab() {
 }
 
 /* ── Users Tab ───────────────────────────────────────────────────── */
-function UsersTab() {
+function UsersTab({ onChange }) {
   const { isAdmin, user: self } = useAuthStore()
-  const [users, setUsers] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
+  const { filtered, search, setSearch, loading, pager, load, total } = useAdminList(adminApi.users)
   const [roleModal, setRoleModal] = useState(null)
   const [newRole, setNewRole] = useState('')
   const [roleLoading, setRoleLoading] = useState(false)
   const [suspendModal, setSuspendModal] = useState(null)
   const [suspendLoading, setSuspendLoading] = useState(false)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const r = await adminApi.users()
-      setUsers(r.data.data)
-    } catch (e) {
-      toast.error(getErr(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    load()
-  }, [load])
 
   if (!isAdmin()) {
     return (
@@ -387,15 +431,8 @@ function UsersTab() {
     )
   }
 
-  const filtered = users.filter(
-    (u) =>
-      !search ||
-      u.fullName.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase()),
-  )
-
   const changeRole = async () => {
-    if (roleModal._id === self?._id || roleModal.id === self?.id) {
+    if (roleModal._id === self?._id || roleModal._id === self?.id) {
       toast.error("You can't change your own role")
       return
     }
@@ -405,6 +442,7 @@ function UsersTab() {
       toast.success(`${roleModal.fullName}'s role updated to ${newRole}`)
       setRoleModal(null)
       load()
+      onChange()
     } catch (e) {
       toast.error(getErr(e))
     } finally {
@@ -424,6 +462,7 @@ function UsersTab() {
       )
       setSuspendModal(null)
       load()
+      onChange()
     } catch (e) {
       toast.error(getErr(e))
     } finally {
@@ -444,6 +483,8 @@ function UsersTab() {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
           <input
             className="input pl-8 text-sm w-52 py-2"
+            aria-label="Search accounts"
+            maxLength={140}
             placeholder="Search by name or email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -451,14 +492,15 @@ function UsersTab() {
           {search && (
             <button
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-label="Clear search"
               onClick={() => setSearch('')}
             >
               <X className="h-3 w-3" />
             </button>
           )}
         </div>
-        <span className="text-xs text-slate-400">{filtered.length} users</span>
-        <button className="btn-ghost btn btn-sm ml-auto" onClick={load}>
+        <span className="text-xs text-slate-400">{total ?? '–'} users</span>
+        <button className="btn-ghost btn btn-sm ml-auto" aria-label="Refresh table" onClick={load}>
           <RefreshCw className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -575,6 +617,7 @@ function UsersTab() {
       )}
 
       {/* Role change modal */}
+      {pager}
       <Modal
         open={!!roleModal}
         onClose={() => setRoleModal(null)}
@@ -668,12 +711,13 @@ export default function AdminPanel() {
   const [stats, setStats] = useState(null)
   const [tab, setTab] = useState('issues')
 
-  useEffect(() => {
+  const refreshStats = useCallback(() => {
     adminApi
       .stats()
       .then((r) => setStats(r.data.data))
       .catch(() => null)
   }, [])
+  useEffect(refreshStats, [refreshStats])
 
   return (
     <div className="page-wrap">
@@ -698,15 +742,7 @@ export default function AdminPanel() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() =>
-                adminApi
-                  .stats()
-                  .then((r) => setStats(r.data.data))
-                  .catch(() => null)
-              }
-              className="btn-ghost btn btn-sm"
-            >
+            <button onClick={refreshStats} className="btn-ghost btn btn-sm">
               <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </button>
           </div>
@@ -762,8 +798,8 @@ export default function AdminPanel() {
         )}
       </div>
 
-      {tab === 'issues' && <IssuesTab />}
-      {tab === 'users' && <UsersTab />}
+      {tab === 'issues' && <IssuesTab onChange={refreshStats} />}
+      {tab === 'users' && isAdmin() && <UsersTab onChange={refreshStats} />}
     </div>
   )
 }

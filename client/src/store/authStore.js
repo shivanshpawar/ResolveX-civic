@@ -4,34 +4,44 @@ import { authApi } from '../api/index'
 // A delayed bootstrap response must never overwrite a newer login or logout.
 let authRevision = 0
 
+async function verifiedUser(response, registered = false) {
+  const user = (await authApi.session()).data.data
+  if (!user || user.id !== response.data.data.id) {
+    throw new Error(
+      (registered ? 'Account created. ' : '') +
+        'The browser did not save this session. Allow site cookies or use a browser that supports partitioned cookies, then sign in.',
+    )
+  }
+  return user
+}
+
 const useAuthStore = create((set, get) => ({
   user: null,
   loading: true,
   init: async () => {
     const revision = authRevision
     try {
-      const r = await authApi.me()
+      const r = await authApi.session()
       if (revision === authRevision) set({ user: r.data.data, loading: false })
     } catch {
       if (revision === authRevision) set({ user: null, loading: false })
     }
   },
   login: async (creds) => {
-    const r = await authApi.login(creds)
+    const user = await verifiedUser(await authApi.login(creds))
     authRevision += 1
-    set({ user: r.data.data, loading: false })
-    return r.data.data
+    set({ user, loading: false })
+    return user
   },
   register: async (d) => {
-    const r = await authApi.register(d)
+    const user = await verifiedUser(await authApi.register(d), true)
     authRevision += 1
-    set({ user: r.data.data, loading: false })
-    return r.data.data
+    set({ user, loading: false })
+    return user
   },
   logout: async () => {
-    authRevision += 1
-    set({ user: null, loading: false })
-    await authApi.logout().catch(() => null)
+    await authApi.logout()
+    get().setUser(null)
   },
   setUser: (u) => {
     authRevision += 1

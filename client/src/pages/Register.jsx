@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { Eye, EyeOff, Check } from 'lucide-react'
 import useAuthStore from '../store/authStore'
 import { ErrorAlert, Spinner } from '../components/ui/index'
 import { getErr } from '../utils/helpers'
 import { toast } from 'react-toastify'
-import Logo from '../assets/Logo.avif'
+import Logo from '../components/ui/Logo'
 
 const RULES = [
   { t: 'At least 8 characters', fn: (p) => p.length >= 8 },
@@ -20,6 +20,7 @@ export default function Register() {
   const [err, setErr] = useState('')
   const { register } = useAuthStore()
   const nav = useNavigate()
+  const loc = useLocation()
 
   const submit = async (e) => {
     e.preventDefault()
@@ -33,7 +34,7 @@ export default function Register() {
     try {
       const u = await register(f)
       toast.success(`Welcome to ResolveX, ${u.fullName.split(' ')[0]}!`)
-      nav('/dashboard', { replace: true })
+      nav(loc.state?.from?.pathname || '/dashboard', { replace: true })
     } catch (e) {
       setErr(getErr(e))
     } finally {
@@ -42,11 +43,11 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] flex items-center justify-center px-4 py-8">
+    <div className="min-h-[var(--screen)] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-sm animate-slide-up">
         <div className="text-center mb-7">
           <div className="inline-flex overflow-auto h-12 w-12 items-center justify-center rounded-xl bg-primary-800 mb-4 shadow-lg">
-            <img className="h-full w-full" src={Logo} alt="ResolveX logo" />
+            <Logo size={48} alt="ResolveX" />
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
             Create account
@@ -57,8 +58,12 @@ export default function Register() {
           <form onSubmit={submit} className="space-y-4">
             <ErrorAlert message={err} />
             <div className="field">
-              <label className="label">Full Name</label>
+              <label htmlFor="name" className="label">
+                Full Name
+              </label>
               <input
+                id="name"
+                autoComplete="name"
                 type="text"
                 className="input"
                 placeholder="John Doe"
@@ -69,8 +74,12 @@ export default function Register() {
               />
             </div>
             <div className="field">
-              <label className="label">Email address</label>
+              <label htmlFor="email" className="label">
+                Email address
+              </label>
               <input
+                id="email"
+                autoComplete="email"
                 type="email"
                 className="input"
                 placeholder="johndoe@gmail.com"
@@ -80,9 +89,13 @@ export default function Register() {
               />
             </div>
             <div className="field">
-              <label className="label">Password</label>
+              <label htmlFor="password" className="label">
+                Password
+              </label>
               <div className="relative">
                 <input
+                  id="password"
+                  autoComplete="new-password"
                   type={show ? 'text' : 'password'}
                   className="input pr-10"
                   placeholder="Create a strong password"
@@ -92,7 +105,8 @@ export default function Register() {
                 />
                 <button
                   type="button"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label={show ? 'Hide password' : 'Show password'}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 grid h-10 w-10 place-items-center rounded-lg text-slate-600 hover:text-primary-800"
                   onClick={() => setShow(!show)}
                 >
                   {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -103,7 +117,7 @@ export default function Register() {
                   {RULES.map((r) => (
                     <div
                       key={r.t}
-                      className={`flex items-center gap-1.5 text-xs transition-colors ${r.fn(f.password) ? 'text-emerald-600' : 'text-slate-400'}`}
+                      className={`flex items-center gap-1.5 text-xs transition-colors ${r.fn(f.password) ? 'text-emerald-700' : 'text-slate-600'}`}
                     >
                       <Check className="h-3 w-3" /> {r.t}
                     </div>
@@ -111,13 +125,22 @@ export default function Register() {
                 </div>
               )}
             </div>
-            <button type="submit" className="btn-primary btn w-full btn-lg mt-1" disabled={busy}>
+            <button
+              type="submit"
+              aria-label="Create account"
+              className="btn-primary btn w-full btn-lg mt-1"
+              disabled={busy}
+            >
               {busy ? <Spinner size="sm" /> : 'Create account'}
             </button>
           </form>
           <p className="text-center text-sm text-slate-500 mt-5">
             Already have an account?{' '}
-            <Link to="/login" className="font-semibold text-primary-800 hover:underline">
+            <Link
+              to="/login"
+              state={loc.state}
+              className="font-semibold text-primary-800 hover:underline"
+            >
               Log in
             </Link>
           </p>

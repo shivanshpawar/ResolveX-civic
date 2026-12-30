@@ -110,6 +110,7 @@ export default function Profile() {
         <div className="relative flex-shrink-0">
           <Avatar src={user?.avatarUrl} name={user?.fullName} size="xl" />
           <button
+            aria-label="Upload profile photo"
             onClick={() => avatarRef.current?.click()}
             disabled={uploadingAvatar}
             className="absolute -bottom-1 -right-1 h-7 w-7 bg-primary-800 text-white rounded-full flex items-center justify-center shadow-md hover:bg-primary-700 transition-colors"
@@ -132,7 +133,7 @@ export default function Profile() {
               {user?.role}
             </span>
             {user?.createdAt && (
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-slate-600">
                 Since {fmtDate(user.createdAt, 'MMM yyyy')}
               </span>
             )}
@@ -146,8 +147,11 @@ export default function Profile() {
         <form onSubmit={saveProfile} className="space-y-4 mt-3">
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="field">
-              <label className="label">Full Name</label>
+              <label htmlFor="full-name" className="label">
+                Full Name
+              </label>
               <input
+                id="full-name"
                 className="input"
                 value={profile.fullName}
                 onChange={(e) => setProfile({ ...profile, fullName: e.target.value })}
@@ -155,8 +159,11 @@ export default function Profile() {
               />
             </div>
             <div className="field">
-              <label className="label">Phone</label>
+              <label htmlFor="phone" className="label">
+                Phone
+              </label>
               <input
+                id="phone"
                 className="input"
                 type="tel"
                 value={profile.phone}
@@ -166,8 +173,11 @@ export default function Profile() {
             </div>
           </div>
           <div className="field">
-            <label className="label">Address</label>
+            <label htmlFor="address" className="label">
+              Address
+            </label>
             <input
+              id="address"
               className="input"
               value={profile.address}
               onChange={(e) => setProfile({ ...profile, address: e.target.value })}
@@ -175,8 +185,11 @@ export default function Profile() {
             />
           </div>
           <div className="field">
-            <label className="label">Bio</label>
+            <label htmlFor="bio" className="label">
+              Bio
+            </label>
             <textarea
+              id="bio"
               className="input resize-none"
               rows={3}
               value={profile.bio}
@@ -184,7 +197,7 @@ export default function Profile() {
               placeholder="Tell your community about yourself…"
               maxLength={300}
             />
-            <p className="text-xs text-slate-400 text-right mt-1">{profile.bio.length}/300</p>
+            <p className="text-xs text-slate-600 text-right mt-1">{profile.bio.length}/300</p>
           </div>
           <div className="flex justify-end">
             <button type="submit" className="btn-primary btn" disabled={savingP}>
@@ -199,8 +212,11 @@ export default function Profile() {
         <ErrorAlert message={errPw} />
         <form onSubmit={savePw} className="space-y-4 mt-3">
           <div className="field">
-            <label className="label">Current Password</label>
+            <label htmlFor="current-password" className="label">
+              Current Password
+            </label>
             <input
+              id="current-password"
               type="password"
               className="input"
               value={pw.currentPassword}
@@ -211,8 +227,11 @@ export default function Profile() {
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="field">
-              <label className="label">New Password</label>
+              <label htmlFor="new-password" className="label">
+                New Password
+              </label>
               <input
+                id="new-password"
                 type="password"
                 className="input"
                 value={pw.newPassword}
@@ -223,8 +242,11 @@ export default function Profile() {
               />
             </div>
             <div className="field">
-              <label className="label">Confirm New Password</label>
+              <label htmlFor="confirm-new-password" className="label">
+                Confirm New Password
+              </label>
               <input
+                id="confirm-new-password"
                 type="password"
                 className="input"
                 value={pw.confirm}

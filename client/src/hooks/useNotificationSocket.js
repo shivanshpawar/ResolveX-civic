@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { toast } from 'react-toastify'
-import { connectSocket, disconnectSocket } from '../socket/index'
 import useAuthStore from '../store/authStore'
 import useNotifStore from '../store/notifStore'
 
@@ -21,25 +20,41 @@ function showNotificationToast(notification) {
 }
 
 export function useNotificationSocket() {
-  const user = useAuthStore((state) => state.user)
+  const userId = useAuthStore((state) => state.user?.id)
   const pushNotification = useNotifStore((state) => state.push)
 
   useEffect(() => {
-    if (!user) {
-      disconnectSocket()
-      return undefined
-    }
+    if (!userId) return
 
-    const socket = connectSocket()
+    let cancelled = false
+    let socket
     const handleNotification = (notification) => {
+      if (notification.type === 'account_role_changed') useAuthStore.getState().init()
       pushNotification(notification)
       showNotificationToast(notification)
     }
 
-    socket.on('notification:new', handleNotification)
+    const onSuspended = () => useAuthStore.getState().setUser(null)
+    const refresh = () => useNotifStore.getState().fetch()
+    import('../socket/index')
+      .then(({ connectSocket }) => {
+        if (cancelled) return
+        socket = connectSocket()
+        socket.on('connect', refresh)
+        socket.on('account:suspended', onSuspended)
+        socket.on('notification:new', handleNotification)
+      })
+      .catch(() => {
+        // Notifications are also available over HTTP.
+      })
 
     return () => {
-      socket.off('notification:new', handleNotification)
+      cancelled = true
+      socket?.off('notification:new', handleNotification)
+      socket?.off('connect', refresh)
+      socket?.off('account:suspended', onSuspended)
+      socket?.disconnect()
+      useNotifStore.getState().reset()
     }
-  }, [user, pushNotification])
+  }, [userId, pushNotification])
 }

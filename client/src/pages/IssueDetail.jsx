@@ -1,5 +1,8 @@
-import { useEffect, useState, useCallback } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import ReportLocation from '../components/issues/ReportLocation'
+import { issueCoordinates as getIssueCoordinates } from '../components/issues/coordinates'
+import { lazy, Suspense, useEffect, useState, useCallback } from 'react'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
+import NotFound from './NotFound'
 import {
   MapPin,
   TrendingUp,
@@ -15,7 +18,6 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { issuesApi, commentsApi } from '../api/index'
-import { IssueMap } from '../components/issues/IssueMap'
 import { IssueImageManager } from '../components/issues/ImageUploader'
 import CommentThread from '../components/comments/CommentThread'
 import {
@@ -31,6 +33,10 @@ import { CATEGORIES, STATUS_META, getErr, timeAgo, fmtDate, cn } from '../utils/
 import { joinRoom, leaveRoom, connectSocket } from '../socket/index'
 import useAuthStore from '../store/authStore'
 import { toast } from 'react-toastify'
+
+const IssueMap = lazy(() =>
+  import('../components/issues/IssueMap').then((module) => ({ default: module.IssueMap })),
+)
 
 function Timeline({ issue }) {
   const steps = ['new', 'in_review', 'in_progress', 'resolved']
@@ -68,7 +74,7 @@ function Timeline({ issue }) {
                 <span
                   className={cn(
                     'text-xs font-bold',
-                    i === cur ? 'text-primary-800' : 'text-slate-300',
+                    i === cur ? 'text-primary-800' : 'text-slate-500',
                   )}
                 >
                   {i + 1}
@@ -78,7 +84,7 @@ function Timeline({ issue }) {
             <span
               className={cn(
                 'text-[9px] sm:text-[10px] font-semibold whitespace-nowrap hidden sm:block',
-                i <= cur ? 'text-primary-800' : 'text-slate-400',
+                i <= cur ? 'text-primary-800' : 'text-slate-600',
               )}
             >
               {STATUS_META[s]?.label}
@@ -95,32 +101,12 @@ function Timeline({ issue }) {
   )
 }
 
-function getIssueCoordinates(issue) {
-  const latitude = Number(issue.latitude)
-  const longitude = Number(issue.longitude)
-  if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-    return { latitude, longitude }
-  }
-
-  const [geoLongitude, geoLatitude] = issue.locationGeo?.coordinates || []
-  const fallbackLatitude = Number(geoLatitude)
-  const fallbackLongitude = Number(geoLongitude)
-  if (
-    Number.isFinite(fallbackLatitude) &&
-    Number.isFinite(fallbackLongitude) &&
-    !(fallbackLatitude === 0 && fallbackLongitude === 0)
-  ) {
-    return { latitude: fallbackLatitude, longitude: fallbackLongitude }
-  }
-
-  return null
-}
-
 function EditModal({ issue, onClose, onSaved }) {
   const [form, setForm] = useState({
     title: issue.title,
     description: issue.description,
     location: issue.location,
+    ...getIssueCoordinates(issue),
     category: issue.category,
   })
   const [busy, setBusy] = useState(false)
@@ -130,6 +116,7 @@ function EditModal({ issue, onClose, onSaved }) {
     setBusy(true)
     setErr('')
     try {
+      if (!getIssueCoordinates(form)) throw new Error('Please place a pin on the map.')
       const r = await issuesApi.update(issue._id, form)
       onSaved(r.data.data)
       onClose()
@@ -145,8 +132,11 @@ function EditModal({ issue, onClose, onSaved }) {
       <ErrorAlert message={err} />
       <form onSubmit={save} className="space-y-4 mt-3">
         <div className="field">
-          <label className="label">Title</label>
+          <label htmlFor="title" className="label">
+            Title
+          </label>
           <input
+            id="title"
             className="input"
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -155,8 +145,11 @@ function EditModal({ issue, onClose, onSaved }) {
           />
         </div>
         <div className="field">
-          <label className="label">Category</label>
+          <label htmlFor="category" className="label">
+            Category
+          </label>
           <select
+            id="category"
             className="input"
             value={form.category}
             onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -166,19 +159,16 @@ function EditModal({ issue, onClose, onSaved }) {
             ))}
           </select>
         </div>
+        <ReportLocation
+          value={form}
+          onChange={(change) => setForm((prev) => ({ ...prev, ...change }))}
+        />
         <div className="field">
-          <label className="label">Location</label>
-          <input
-            className="input"
-            value={form.location}
-            onChange={(e) => setForm({ ...form, location: e.target.value })}
-            required
-            maxLength={200}
-          />
-        </div>
-        <div className="field">
-          <label className="label">Description</label>
+          <label htmlFor="description" className="label">
+            Description
+          </label>
           <textarea
+            id="description"
             className="input resize-none"
             rows={4}
             value={form.description}
@@ -229,14 +219,16 @@ function StatusModal({ issue, onClose, onSaved }) {
       <ErrorAlert message={err} />
       <form onSubmit={save} className="space-y-4 mt-3">
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Issue</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Issue</p>
           <p className="mt-1 text-sm font-semibold text-slate-800 line-clamp-2 break-words">
             {issue.title}
           </p>
         </div>
         <div className="field">
-          <label className="label">Status</label>
-          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <label htmlFor="status" className="label">
+            Status
+          </label>
+          <Select id="status" value={status} onChange={(e) => setStatus(e.target.value)}>
             {Object.entries(STATUS_META).map(([key, meta]) => (
               <option key={key} value={key}>
                 {meta.label}
@@ -246,8 +238,11 @@ function StatusModal({ issue, onClose, onSaved }) {
         </div>
         {status === 'rejected' && (
           <div className="field">
-            <label className="label">Rejection Reason</label>
+            <label htmlFor="rejection-reason" className="label">
+              Rejection Reason
+            </label>
             <textarea
+              id="rejection-reason"
               className="input resize-none"
               rows={3}
               value={rejectionReason}
@@ -272,11 +267,13 @@ function StatusModal({ issue, onClose, onSaved }) {
 
 export default function IssueDetail() {
   const { id } = useParams()
+  const { hash } = useLocation()
   const nav = useNavigate()
   const { user, isMod } = useAuthStore()
   const [issue, setIssue] = useState(null)
   const [comments, setComments] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
   const [upvoting, setUpvoting] = useState(false)
   const [hasUpvoted, setHasUpvoted] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -289,11 +286,11 @@ export default function IssueDetail() {
       const r = await issuesApi.getById(id)
       setIssue(r.data.data)
       setHasUpvoted(r.data.data.hasUpvoted || false)
-    } catch {
-      toast.error('Issue not found')
-      nav('/issues')
+      setLoadError(null)
+    } catch (error) {
+      setLoadError(error.response?.status || 500)
     }
-  }, [id, nav])
+  }, [id])
 
   const fetchComments = useCallback(async () => {
     try {
@@ -305,34 +302,61 @@ export default function IssueDetail() {
   }, [id])
 
   useEffect(() => {
-    Promise.all([fetchIssue(), fetchComments()]).finally(() => setLoading(false))
-  }, [fetchIssue, fetchComments])
+    if (!/^[a-f\d]{24}$/i.test(id)) {
+      setLoadError(404)
+      setLoading(false)
+      return
+    }
+    fetchIssue().finally(() => setLoading(false))
+    fetchComments()
+  }, [id, fetchIssue, fetchComments])
+
+  useEffect(() => {
+    if (loadError === 404) document.title = 'Issue Not Found | ResolveX'
+    else if (issue) document.title = `${issue.title} | ResolveX`
+  }, [issue, loadError])
+
+  useEffect(() => {
+    if (!loading && hash === '#map') document.getElementById('map')?.scrollIntoView()
+  }, [loading, hash])
 
   // Socket.io live updates
   useEffect(() => {
+    if (loading || loadError) return
     const sock = connectSocket()
-    joinRoom(id)
-    sock.on('issue:updated', ({ issueId, issue: upd }) => {
-      if (String(issueId) === id) {
-        setIssue(upd)
-        toast.info('Status updated')
+    const join = () => {
+      joinRoom(id)
+      if (!sock.recovered) {
+        fetchIssue()
+        fetchComments()
       }
-    })
-    sock.on('comment:created', () => fetchComments())
-    sock.on('comment:updated', () => fetchComments())
-    sock.on('comment:deleted', () => fetchComments())
-    sock.on('upvote:changed', ({ issueId, upvotes }) => {
-      if (String(issueId) === id) setIssue((p) => (p ? { ...p, upvotes } : p))
-    })
-    return () => {
-      leaveRoom(id)
-      sock.off('issue:updated')
-      sock.off('comment:created')
-      sock.off('comment:updated')
-      sock.off('comment:deleted')
-      sock.off('upvote:changed')
     }
-  }, [id, fetchComments])
+    if (sock.connected) joinRoom(id)
+    sock.on('connect', join)
+    const refresh = ({ issueId }) => {
+      if (String(issueId) === id) fetchIssue()
+    }
+    const removed = ({ issueId }) => {
+      if (String(issueId) === id) setLoadError(404)
+    }
+    const votes = ({ issueId, upvotes }) => {
+      if (String(issueId) === id) setIssue((p) => (p ? { ...p, upvotes } : p))
+    }
+    const commentEvents = ['comment:created', 'comment:updated', 'comment:deleted']
+    sock.on('issue:updated', refresh)
+    sock.on('issue:deleted', removed)
+    for (const name of commentEvents) sock.on(name, fetchComments)
+    sock.on('upvote:changed', votes)
+    return () => {
+      sock.off('connect', join)
+      if (sock.connected) leaveRoom(id)
+      sock.off('issue:updated', refresh)
+      sock.off('issue:deleted', removed)
+      for (const name of commentEvents) sock.off(name, fetchComments)
+      sock.off('upvote:changed', votes)
+      if (!user) sock.disconnect()
+    }
+  }, [id, fetchIssue, fetchComments, loading, loadError, user])
 
   const handleUpvote = async () => {
     if (!user) {
@@ -366,10 +390,19 @@ export default function IssueDetail() {
   }
 
   const handleShare = () => {
-    navigator.clipboard?.writeText(window.location.href).then(() => toast.success('Link copied!'))
+    if (!navigator.clipboard) {
+      toast.info('Copy the URL from the address bar.')
+      return
+    }
+    navigator.clipboard
+      .writeText(window.location.href)
+      .then(() => toast.success('Link copied!'))
+      .catch(() => toast.info('Copy the URL from the address bar.'))
   }
 
   if (loading) return <PageLoader />
+  if (loadError === 404) return <NotFound />
+  if (loadError) return <ErrorAlert message="Unable to load this report. Please try again later." />
   if (!issue) return null
 
   const ownerId = issue.reportedBy?._id || issue.reportedBy
@@ -444,7 +477,7 @@ export default function IssueDetail() {
             {timeAgo(issue.createdAt)}
           </span>
           {issue.resolvedAt && (
-            <span className="flex items-center gap-1.5 text-emerald-600">
+            <span className="flex items-center gap-1.5 text-emerald-700">
               <CheckCircle className="h-3.5 w-3.5" />
               Resolved {fmtDate(issue.resolvedAt)}
             </span>
@@ -474,15 +507,28 @@ export default function IssueDetail() {
 
       {/* Map */}
       {issueCoordinates && (
-        <div className="card p-5 sm:p-6">
-          <h2 className="font-display font-bold mb-4 text-sm uppercase tracking-wide text-slate-500">
-            Location
-          </h2>
-          <IssueMap
-            latitude={issueCoordinates.latitude}
-            longitude={issueCoordinates.longitude}
-            title={issue.title}
-          />
+        <div id="map" className="card p-5 sm:p-6 scroll-mt-20">
+          <div className="flex justify-between">
+            <h2 className="font-display font-bold mb-4 text-sm uppercase tracking-wide text-slate-500">
+              Location
+            </h2>
+            <Link to={`/map?issue=${id}`} className="text-sm font-semibold text-primary-800">
+              View live map
+            </Link>
+          </div>
+          <Suspense
+            fallback={
+              <div role="status" className="skeleton h-52 sm:h-64 p-4">
+                Loading map
+              </div>
+            }
+          >
+            <IssueMap
+              latitude={issueCoordinates.latitude}
+              longitude={issueCoordinates.longitude}
+              title={issue.title}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -516,10 +562,10 @@ export default function IssueDetail() {
         </button>
         <span className="flex items-center gap-1.5 text-sm text-slate-500">
           <MessageCircle className="h-4 w-4" />
-          {comments.length} comment{comments.length !== 1 ? 's' : ''}
+          {comments.filter((c) => !c.isDeleted).length} comment{comments.length !== 1 ? 's' : ''}
         </span>
         {!user && (
-          <p className="text-xs text-slate-400 sm:ml-auto">
+          <p className="text-xs text-slate-600 sm:ml-auto">
             <Link to="/login" className="text-primary-800 font-semibold hover:underline">
               Log in
             </Link>{' '}
@@ -535,14 +581,10 @@ export default function IssueDetail() {
       </div>
 
       {editing && (
-        <EditModal issue={issue} onClose={() => setEditing(false)} onSaved={(u) => setIssue(u)} />
+        <EditModal issue={issue} onClose={() => setEditing(false)} onSaved={fetchIssue} />
       )}
       {statusChanging && (
-        <StatusModal
-          issue={issue}
-          onClose={() => setStatusChanging(false)}
-          onSaved={(u) => setIssue(u)}
-        />
+        <StatusModal issue={issue} onClose={() => setStatusChanging(false)} onSaved={fetchIssue} />
       )}
       <ConfirmModal
         open={confirmDel}

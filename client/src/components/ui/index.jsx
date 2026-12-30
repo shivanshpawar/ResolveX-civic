@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { cn, STATUS_META } from '../../utils/helpers'
 import { AlertCircle, X } from 'lucide-react'
 
@@ -33,7 +34,8 @@ export function Spinner({ size = 'md', className = '' }) {
 
 export function PageLoader() {
   return (
-    <div className="flex h-64 items-center justify-center text-primary-800 ">
+    <div role="status" className="flex h-64 items-center justify-center text-primary-800 ">
+      <span className="sr-only">Loading page</span>
       <Spinner size="lg" />
     </div>
   )
@@ -47,21 +49,24 @@ export function Avatar({ src, name = '', size = 'md', className = '' }) {
     lg: 'h-12 w-12 text-base',
     xl: 'h-16 w-16 text-lg',
   }[size]
+  const [failed, setFailed] = useState(null)
   const ini = name
     .split(' ')
     .map((w) => w[0])
     .join('')
     .slice(0, 2)
     .toUpperCase()
-  if (src)
+  if (src && src !== failed)
     return (
       <img
         src={src}
         alt={name}
+        width="64"
+        height="64"
+        loading="lazy"
+        decoding="async"
         className={cn('rounded-full object-cover flex-shrink-0', s, className)}
-        onError={(e) => {
-          e.target.style.display = 'none'
-        }}
+        onError={() => setFailed(src)}
       />
     )
   return (
@@ -80,7 +85,10 @@ export function Avatar({ src, name = '', size = 'md', className = '' }) {
 export function ErrorAlert({ message }) {
   if (!message) return null
   return (
-    <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 ">
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 "
+    >
       <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
       <span>{message}</span>
     </div>
@@ -95,7 +103,7 @@ export function EmptyState({ icon: Icon, title, desc, action }) {
           <Icon className="h-7 w-7 text-slate-400" />
         </div>
       )}
-      <h3 className="font-display text-base font-bold text-slate-800 ">{title}</h3>
+      <h2 className="font-display text-base font-bold text-slate-800 ">{title}</h2>
       {desc && <p className="mt-1 text-sm text-slate-500 max-w-sm">{desc}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -134,7 +142,11 @@ export function Modal({ open, onClose, title, children, size = 'sm' }) {
         {title && (
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 sticky top-0 bg-white z-10 rounded-t-2xl sm:rounded-t-xl">
             <h3 className="font-display font-bold text-slate-900 ">{title}</h3>
-            <button onClick={onClose} className="btn-ghost btn-icon p-1 rounded-lg">
+            <button
+              aria-label="Close dialog"
+              onClick={onClose}
+              className="btn-ghost btn-icon p-1 rounded-lg"
+            >
               <X className="h-4 w-4" />
             </button>
           </div>

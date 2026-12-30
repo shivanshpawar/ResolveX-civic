@@ -3,13 +3,14 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from '../../components/layout/Layout'
 import { CitizenOnly, GuestOnly, RequireAuth, RequireMod } from '../../components/RouteGuards'
 import { PageLoader } from '../../components/ui/index'
+import Landing from '../../pages/Landing'
 
 const AdminPanel = lazy(() => import('../../pages/AdminPanel'))
 const AnalyticsPage = lazy(() => import('../../pages/AnalyticsPage'))
 const CreateIssue = lazy(() => import('../../pages/CreateIssue'))
 const IssueDetail = lazy(() => import('../../pages/IssueDetail'))
 const IssuesPage = lazy(() => import('../../pages/IssuesPage'))
-const Landing = lazy(() => import('../../pages/Landing'))
+const MapPage = lazy(() => import('../../pages/MapPage'))
 const Login = lazy(() => import('../../pages/Login'))
 const NotFound = lazy(() => import('../../pages/NotFound'))
 const NotificationsPage = lazy(() => import('../../pages/NotificationsPage'))
@@ -54,8 +55,16 @@ export default function AppRoutes() {
         <Route
           path="/"
           element={
-            <LazyPage>
+            <RouteLoadErrorBoundary>
               <Landing />
+            </RouteLoadErrorBoundary>
+          }
+        />
+        <Route
+          path="/map"
+          element={
+            <LazyPage>
+              <MapPage />
             </LazyPage>
           }
         />

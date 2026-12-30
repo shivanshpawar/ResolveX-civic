@@ -1,0 +1,60 @@
+.pin-new {
+  --pin: #475569;
+}
+.pin-in_review {
+  --pin: #b45309;
+}
+.pin-in_progress {
+  --pin: #2563eb;
+}
+.pin-resolved {
+  --pin: #047857;
+}
+.pin-rejected {
+  --pin: #dc2626;
+}
+.map-legend {
+  background: var(--pin);
+}
+/* Leaflet positions the outer icon with translate3d. Rotate only the inner shape. */
+.leaflet-container .map-pin::before,
+.leaflet-container .map-cluster {
+  border: 3px solid white;
+  box-shadow: 0 2px 6px #0c254b66;
+}
+.leaflet-container .map-pin {
+  background: transparent;
+  display: grid;
+  place-items: center;
+}
+.leaflet-container .map-pin::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--pin);
+}
+.leaflet-container .map-pin::after {
+  position: relative;
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  border-radius: 50%;
+}
+.leaflet-container .map-cluster {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #1e3a8a;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+}
+.leaflet-container .leaflet-control-attribution {
+  font-size: 11px !important;
+}
+.leaflet-control-attribution a {
+  color: #1e3a8a;
+}
