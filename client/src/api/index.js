@@ -1,4 +1,4 @@
-import api from './axios'
+import api, { sessionRequest } from './axios'
 
 // Auth
 export const authApi = {
@@ -7,7 +7,7 @@ export const authApi = {
   logout: () => api.post('/auth/logout'),
   refresh: () => api.post('/auth/refresh'),
   me: () => api.get('/auth/me'),
-  session: () => api.post('/auth/session'),
+  session: sessionRequest,
 }
 
 // Issues
@@ -20,7 +20,7 @@ export const issuesApi = {
   create: (d) => api.post('/issues', d),
   update: (id, d) => api.patch(`/issues/${id}`, d),
   delete: (id) => api.delete(`/issues/${id}`),
-  upvote: (id) => api.post(`/issues/${id}/upvote`),
+  upvote: (id, desired) => api[desired ? 'put' : 'delete'](`/issues/${id}/upvote`),
   uploadImages: (id, fd) =>
     api.post(`/issues/${id}/images`, fd, {
       timeout: 120000,

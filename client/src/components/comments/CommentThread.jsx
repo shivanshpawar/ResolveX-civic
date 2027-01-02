@@ -60,8 +60,7 @@ function CommentItem({ comment, issueId, onRefresh, depth = 0 }) {
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
-  const authorId = comment.userId?._id || comment.userId
-  const isOwner = user && (user._id === authorId || user.id === authorId)
+  const isOwner = Boolean(user && comment.isOwner)
   const canDel = isOwner || isMod()
   const canEdit = isOwner && !comment.isDeleted
   const canReply = !!user && depth < 2 && !comment.isDeleted

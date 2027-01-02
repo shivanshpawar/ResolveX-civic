@@ -5,49 +5,49 @@ import ApiError from '../utils/ApiError.js'
 import { StatusCodes } from 'http-status-codes'
 import { createNotification } from '../services/notification.service.js'
 
-export const toggleUpvote = asyncHandler(async (req, res) => {
+export const setUpvote = asyncHandler(async (req, res) => {
   const io = req.app.get('io')
-  const issue = await Issue.findById(req.params.id)
+  const issue = await Issue.findById(req.params.id).select('reportedBy title')
   if (!issue) throw new ApiError(StatusCodes.NOT_FOUND, 'Issue not found')
-
-  const existing = await Upvote.findOne({ issueId: issue._id, userId: req.user._id })
-
-  if (existing) {
-    await existing.deleteOne()
-    const updated = await Issue.findByIdAndUpdate(
-      issue._id,
-      { $inc: { upvotes: -1 } },
-      { returnDocument: 'after' },
-    )
-    const count = Math.max(0, updated?.upvotes ?? 0)
-    if (io)
-      io.to(`issue:${issue._id}`).emit('upvote:changed', { issueId: issue._id, upvotes: count })
-    return res.json({ success: true, data: { upvoted: false, upvotes: count } })
+  const filter = { issueId: issue._id, userId: req.user._id }
+  const upvoted = req.method !== 'DELETE'
+  let changed
+  if (upvoted) {
+    try {
+      const createdAt = new Date()
+      const result = await Upvote.updateOne(
+        filter,
+        { $setOnInsert: { ...filter, createdAt, updatedAt: createdAt } },
+        { upsert: true, timestamps: false },
+      )
+      changed = Boolean(result.upsertedCount)
+    } catch (error) {
+      if (error.code !== 11000 || !(await Upvote.exists(filter))) throw error
+      changed = false
+    }
+  } else {
+    changed = Boolean((await Upvote.deleteOne(filter)).deletedCount)
   }
-
-  await Upvote.create({ issueId: issue._id, userId: req.user._id })
-  const updated = await Issue.findByIdAndUpdate(
-    issue._id,
-    { $inc: { upvotes: 1 } },
-    { returnDocument: 'after' },
-  )
-  const count = updated?.upvotes ?? issue.upvotes + 1
-
-  if (issue.reportedBy.toString() !== req.user._id.toString()) {
+  if (changed && upvoted && !(await Issue.exists({ _id: issue._id }))) {
+    await Upvote.deleteOne(filter)
+    throw new ApiError(404, 'Issue not found')
+  }
+  const count = await Upvote.countDocuments({ issueId: issue._id })
+  if (changed)
+    io?.to('issue:' + issue._id).emit('upvote:changed', { issueId: issue._id, upvotes: count })
+  if (changed && upvoted && !issue.reportedBy.equals(req.user._id)) {
     await createNotification({
       userId: issue.reportedBy,
       type: 'issue_upvote',
+      io,
       payload: {
         issueId: issue._id,
         actorUserId: req.user._id,
         actorName: req.user.fullName,
         upvotes: count,
-        message: `${req.user.fullName} upvoted your issue "${issue.title}"`,
+        message: req.user.fullName + ' upvoted your issue "' + issue.title + '"',
       },
-      io,
     })
   }
-
-  if (io) io.to(`issue:${issue._id}`).emit('upvote:changed', { issueId: issue._id, upvotes: count })
-  return res.json({ success: true, data: { upvoted: true, upvotes: count } })
+  return res.json({ success: true, data: { upvoted, upvotes: count } })
 })

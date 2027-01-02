@@ -1,4 +1,6 @@
-import bcrypt from 'bcryptjs'
+import { issueViews } from '../services/publicViews.js'
+import { checkPassword, hashPassword } from '../utils/passwords.js'
+import { clearSessionCookies, replacePassword } from '../services/session.service.js'
 import { StatusCodes } from 'http-status-codes'
 import User from '../models/User.js'
 import Issue from '../models/Issue.js'
@@ -27,12 +29,12 @@ export const changeMyPassword = asyncHandler(async (req, res) => {
     throw new ApiError(StatusCodes.BAD_REQUEST, 'currentPassword and newPassword are required')
   }
 
-  const user = await User.findById(req.user._id)
-  const valid = await bcrypt.compare(currentPassword, user.passwordHash)
+  const user = await User.findById(req.user._id).select('+passwordHash')
+  const valid = await checkPassword(currentPassword, user.passwordHash)
   if (!valid) throw new ApiError(StatusCodes.BAD_REQUEST, 'Current password is incorrect')
 
-  user.passwordHash = await bcrypt.hash(newPassword, 12)
-  await user.save()
+  await replacePassword(user, await hashPassword(newPassword), req.app.get('io'))
+  clearSessionCookies(res)
 
   return res.json({ success: true, message: 'Password updated successfully' })
 })
@@ -41,19 +43,21 @@ export const uploadMyAvatar = asyncHandler(async (req, res) => {
   const file = req.file
   if (!file) throw new ApiError(StatusCodes.BAD_REQUEST, 'Avatar file is required')
 
-  const user = await User.findById(req.user._id)
+  const user = await User.findById(req.user._id).select('+avatarFileId')
   const previous = user.avatarFileId
 
   const uploaded = await uploadIssueImage({
     file,
     issueId: 'avatars',
-    userId: req.user._id.toString(),
   })
 
-  user.avatarUrl = uploaded.url
-  user.avatarFileId = uploaded.fileId
   try {
-    await user.save()
+    // A second upload may have replaced this avatar while ImageKit was processing it.
+    const result = await User.updateOne(
+      { _id: user._id, avatarFileId: previous || { $in: [null, ''] } },
+      { $set: { avatarUrl: uploaded.url, avatarFileId: uploaded.fileId } },
+    )
+    if (!result.matchedCount) throw new ApiError(409, 'Avatar changed. Reload your profile.')
   } catch (error) {
     await deleteImageByFileId(uploaded.fileId).catch(() =>
       console.error('Could not remove unsaved avatar'),
@@ -83,7 +87,7 @@ export const getMyDashboard = asyncHandler(async (req, res) => {
       totalIssues,
       resolvedIssues,
       inProgressIssues,
-      recentIssues,
+      recentIssues: await issueViews(recentIssues, req.user),
     },
   })
 })

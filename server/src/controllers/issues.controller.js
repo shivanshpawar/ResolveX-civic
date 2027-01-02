@@ -1,3 +1,4 @@
+import { issueView, issueViews, rankByVotes, publicPhoto } from '../services/publicViews.js'
 import { StatusCodes } from 'http-status-codes'
 import Comment from '../models/Comment.js'
 import { publishIssue, reviewFields } from '../services/issue.service.js'
@@ -30,7 +31,8 @@ function buildQuery(q) {
   const filter = {}
   if (q.category) filter.category = q.category
   if (q.status) filter.status = q.status
-  if (q.userId && mongoose.isValidObjectId(q.userId)) filter.reportedBy = q.userId
+  if (q.userId && mongoose.isValidObjectId(q.userId))
+    filter.reportedBy = new mongoose.Types.ObjectId(q.userId)
   if (q.search) filter.$text = { $search: q.search }
   return filter
 }
@@ -39,6 +41,12 @@ export const listIssues = asyncHandler(async (req, res) => {
   const { page = '1', limit = '20', sort = 'newest' } = req.validated.query
   const safePage = Math.max(1, Number(page))
   const safeLimit = Math.min(100, Math.max(1, Number(limit)))
+  if (
+    req.validated.query.userId &&
+    req.validated.query.userId !== req.user?.id &&
+    !['moderator', 'admin'].includes(req.user?.role)
+  )
+    throw new ApiError(403, 'Not allowed')
   const filter = buildQuery(req.validated.query)
 
   const sortMap = {
@@ -48,33 +56,24 @@ export const listIssues = asyncHandler(async (req, res) => {
   }
 
   const [issues, total] = await Promise.all([
-    Issue.find(filter)
-      .populate('reportedBy', 'fullName avatarUrl')
-      .sort(sortMap[sort] || sortMap.newest)
-      .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit)
-      .lean(),
+    sort === 'most_upvoted'
+      ? Issue.aggregate([
+          { $match: filter },
+          ...rankByVotes,
+          { $sort: sortMap.most_upvoted },
+          { $skip: (safePage - 1) * safeLimit },
+          { $limit: safeLimit },
+        ])
+      : Issue.find(filter)
+          .sort(sortMap[sort] || sortMap.newest)
+          .skip((safePage - 1) * safeLimit)
+          .limit(safeLimit)
+          .lean(),
     Issue.countDocuments(filter),
   ])
 
-  // Attach hasUpvoted per issue for authenticated users
-  let upvotedIds = new Set()
-  if (req.user && issues.length) {
-    const issueIds = issues.map((i) => i._id)
-    const upvotes = await Upvote.find({
-      issueId: { $in: issueIds },
-      userId: req.user._id,
-    })
-      .select('issueId')
-      .lean()
-    upvotedIds = new Set(upvotes.map((u) => u.issueId.toString()))
-  }
-
-  const enriched = issues.map((i) => ({
-    ...i,
-    hasUpvoted: upvotedIds.has(i._id.toString()),
-  }))
-
+  await Issue.populate(issues, { path: 'reportedBy', select: 'fullName avatarUrl' })
+  const enriched = await issueViews(issues, req.user)
   return res.json({
     success: true,
     data: enriched,
@@ -88,13 +87,7 @@ export const getIssueById = asyncHandler(async (req, res) => {
     .lean()
   if (!issue) throw new ApiError(StatusCodes.NOT_FOUND, 'Issue not found')
 
-  let hasUpvoted = false
-  if (req.user) {
-    const upvote = await Upvote.findOne({ issueId: issue._id, userId: req.user._id })
-    hasUpvoted = !!upvote
-  }
-
-  return res.json({ success: true, data: { ...issue, hasUpvoted } })
+  return res.json({ success: true, data: (await issueViews([issue], req.user))[0] })
 })
 
 export const createIssue = asyncHandler(async (req, res) => {
@@ -127,7 +120,9 @@ export const createIssue = asyncHandler(async (req, res) => {
     io,
   })
 
-  return res.status(StatusCodes.CREATED).json({ success: true, data: issue })
+  return res
+    .status(StatusCodes.CREATED)
+    .json({ success: true, data: await issueView(issue, req.user) })
 })
 
 export const updateIssue = asyncHandler(async (req, res) => {
@@ -197,7 +192,7 @@ export const updateIssue = asyncHandler(async (req, res) => {
   }
 
   publishIssue(io, issue)
-  return res.json({ success: true, data: issue })
+  return res.json({ success: true, data: await issueView(issue, req.user) })
 })
 
 export const deleteIssue = asyncHandler(async (req, res) => {
@@ -236,11 +231,7 @@ export const deleteIssue = asyncHandler(async (req, res) => {
 })
 
 export const uploadIssueImages = asyncHandler(async (req, res) => {
-  const issue = await Issue.findById(req.params.id)
-  if (!issue) throw new ApiError(StatusCodes.NOT_FOUND, 'Issue not found')
-  const isOwner = issue.reportedBy.toString() === req.user._id.toString()
-  if (!isOwner && !['admin', 'moderator'].includes(req.user.role))
-    throw new ApiError(StatusCodes.FORBIDDEN, 'Not allowed')
+  const issue = req.uploadIssue
   const files = req.files || []
   if (!files.length) throw new ApiError(StatusCodes.BAD_REQUEST, 'No files provided')
   if (issue.images.length + files.length > 5) {
@@ -249,7 +240,7 @@ export const uploadIssueImages = asyncHandler(async (req, res) => {
   const uploaded = []
   try {
     for (const file of files) {
-      uploaded.push(await uploadIssueImage({ file, issueId: issue.id, userId: req.user.id }))
+      uploaded.push(await uploadIssueImage({ file, issueId: issue.id }))
     }
     const result = await Issue.updateOne(
       {
@@ -260,10 +251,12 @@ export const uploadIssueImages = asyncHandler(async (req, res) => {
     )
     if (!result.matchedCount) throw new ApiError(409, 'The photo limit changed. Reload the report.')
   } catch (error) {
-    await Promise.allSettled(uploaded.map((img) => deleteImageByFileId(img.fileId)))
+    const cleanup = await Promise.allSettled(uploaded.map((img) => deleteImageByFileId(img.fileId)))
+    if (cleanup.some((c) => c.status === 'rejected'))
+      console.error('Incomplete photo rollback', issue.id)
     throw error
   }
-  return res.status(StatusCodes.CREATED).json({ success: true, data: uploaded })
+  return res.status(StatusCodes.CREATED).json({ success: true, data: uploaded.map(publicPhoto) })
 })
 
 export const deleteIssueImage = asyncHandler(async (req, res) => {
@@ -272,11 +265,10 @@ export const deleteIssueImage = asyncHandler(async (req, res) => {
   const isOwner = issue.reportedBy.toString() === req.user._id.toString()
   if (!isOwner && !['admin', 'moderator'].includes(req.user.role))
     throw new ApiError(StatusCodes.FORBIDDEN, 'Not allowed')
-  const img = issue.images.find((i) => i.fileId === req.params.fileId)
+  const img = issue.images.find((i) => i.id === req.params.fileId || i.fileId === req.params.fileId)
   if (!img) throw new ApiError(StatusCodes.NOT_FOUND, 'Image not found')
-  await deleteImageByFileId(req.params.fileId)
-  issue.images = issue.images.filter((i) => i.fileId !== req.params.fileId)
-  await issue.save()
+  await deleteImageByFileId(img.fileId)
+  await Issue.updateOne({ _id: issue._id }, { $pull: { images: { _id: img._id } } })
   return res.json({ success: true, message: 'Image deleted' })
 })
 
@@ -305,5 +297,5 @@ export const getNearbyIssues = asyncHandler(async (req, res) => {
     .sort({ createdAt: -1 })
     .limit(100)
     .lean()
-  return res.json({ success: true, data: issues })
+  return res.json({ success: true, data: await issueViews(issues, req.user) })
 })

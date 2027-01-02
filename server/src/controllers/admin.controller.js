@@ -1,3 +1,5 @@
+import { issueView, issueViews } from '../services/publicViews.js'
+import { revokeEarlierSessions } from '../services/session.service.js'
 import { publishIssue, reviewFields } from '../services/issue.service.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import Issue from '../models/Issue.js'
@@ -64,7 +66,7 @@ async function adminPage(req, res, Model, fields, filter) {
   const [data, total] = await Promise.all([query.lean(), Model.countDocuments(filter)])
   res.json({
     success: true,
-    data,
+    data: Model === Issue ? await issueViews(data, req.user) : data,
     meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
   })
 }
@@ -102,7 +104,7 @@ export const moderateIssue = asyncHandler(async (req, res) => {
 
   publishIssue(io, issue)
 
-  return res.json({ success: true, data: issue })
+  return res.json({ success: true, data: await issueView(issue, req.user) })
 })
 
 export const bulkModerateIssues = asyncHandler(async (req, res) => {
@@ -188,15 +190,13 @@ export const setUserSuspended = asyncHandler(async (req, res) => {
   const { suspended } = req.validated.body
   const user = await User.findByIdAndUpdate(
     req.params.id,
-    { suspended: Boolean(suspended) },
+    { $set: { suspended }, ...(suspended ? { $inc: { sessionVersion: 1 } } : {}) },
     { returnDocument: 'after' },
-  ).select('-passwordHash')
-  if (!user) throw new ApiError(StatusCodes.NOT_FOUND, 'User not found')
-
-  if (user.suspended) {
-    const room = req.app.get('io')?.to('user:' + user.id)
-    room?.emit('account:suspended')
-    room?.disconnectSockets(true)
-  }
-  return res.json({ success: true, data: user })
+  ).select('+sessionVersion')
+  if (!user) throw new ApiError(404, 'User not found')
+  if (user.suspended) await revokeEarlierSessions(req.app.get('io'), user, true)
+  const safe = user.toObject()
+  delete safe.passwordHash
+  delete safe.sessionVersion
+  return res.json({ success: true, data: safe })
 })

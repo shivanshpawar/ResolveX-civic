@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { Camera, Upload, X, ImageIcon, AlertCircle, Loader2, RotateCcw, ZoomIn } from 'lucide-react'
 import { notify, cn } from '../../utils/helpers'
 import { LocalPhoto } from './LocalPhoto'
-import { TYPES, MAX_FILES, MAX_MB } from './photos'
+import { TYPES, MAX_FILES, MAX_MB, MAX_BATCH_MB, overBatchLimit } from './photos'
 
 function CameraModal({ onCapture, onClose }) {
   const videoRef = useRef()
@@ -213,7 +213,9 @@ export default function PhotoUploader({ files, onChange }) {
         return true
       })
       if (files.length + valid.length > MAX_FILES) notify.warn('You can attach up to five photos.')
-      onChange([...files, ...valid].slice(0, MAX_FILES))
+      const batch = [...files, ...valid].slice(0, MAX_FILES)
+      if (overBatchLimit(batch)) return notify.error('Choose up to 20 MiB of photos per upload.')
+      onChange(batch)
     },
     [files, onChange],
   )
@@ -271,7 +273,8 @@ export default function PhotoUploader({ files, onChange }) {
             {dragging ? 'Drop photos here...' : 'Choose photos or drop them here'}
           </p>
           <p className="text-xs text-slate-600 mt-1">
-            JPEG, PNG, WebP · max {MAX_MB}MB · up to {MAX_FILES} photos
+            JPEG, PNG, WebP · {MAX_MB} MiB each · {MAX_BATCH_MB} MiB total · up to {MAX_FILES}{' '}
+            photos
           </p>
           <input
             ref={inputRef}

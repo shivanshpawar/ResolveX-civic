@@ -1,3 +1,4 @@
+import { authorizedSubscriber } from '../socket/index.js'
 import Notification from '../models/Notification.js'
 import User from '../models/User.js'
 
@@ -15,9 +16,17 @@ function toSocketPayload(notif) {
   }
 }
 
-function emitNotification(io, notif) {
+async function emitNotification(io, notif, roles) {
   if (!io || !notif?.userId) return
-  io.to(`user:${normalizeId(notif.userId)}`).emit('notification:new', toSocketPayload(notif))
+  const uid = normalizeId(notif.userId)
+  const sockets = await io.in('user:' + uid).fetchSockets()
+  await Promise.all(
+    sockets.map(async (socket) => {
+      if (socket.data.uid === uid && (await authorizedSubscriber(socket, roles))) {
+        socket.emit('notification:new', toSocketPayload(notif))
+      }
+    }),
+  )
 }
 
 export async function createNotification({ userId, type, payload = {}, io }) {
@@ -26,11 +35,11 @@ export async function createNotification({ userId, type, payload = {}, io }) {
     console.error('Notification delivery failed', type, error.name)
     return null
   })
-  emitNotification(io, notif)
+  await emitNotification(io, notif)
   return notif
 }
 
-export async function createNotifications({ userIds = [], type, payload = {}, io }) {
+export async function createNotifications({ userIds = [], roles, type, payload = {}, io }) {
   const uniqueIds = [...new Set(userIds.filter(Boolean).map(normalizeId))]
   if (!uniqueIds.length) return []
 
@@ -38,7 +47,7 @@ export async function createNotifications({ userIds = [], type, payload = {}, io
     uniqueIds.map((userId) => ({ userId, type, payload })),
   )
 
-  notifs.forEach((notif) => emitNotification(io, notif))
+  await Promise.all(notifs.map((notif) => emitNotification(io, notif, roles)))
   return notifs
 }
 
@@ -55,6 +64,7 @@ async function notifyRoles({ roles = [], excludeUserIds = [], type, payload = {}
 
   const users = await User.find(query).select('_id').lean()
   return createNotifications({
+    roles: uniqueRoles,
     userIds: users.map((user) => user._id),
     type,
     payload,

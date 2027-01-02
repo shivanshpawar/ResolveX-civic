@@ -57,7 +57,32 @@ if (
 const apiOrigin = env.VITE_API_BASE_URL?.startsWith('https://')
   ? new URL(env.VITE_API_BASE_URL).origin
   : site
-const template = await readFile('dist/index.html', 'utf8')
+// Keep a restrictive fallback even when the static host hasn't installed the response headers.
+const socketOrigin = new URL(env.VITE_SOCKET_URL || apiOrigin).origin
+const connections = new Set([
+  "'self'",
+  apiOrigin,
+  socketOrigin,
+  socketOrigin.replace(/^http/, 'ws'),
+])
+const policy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://ik.imagekit.io https://tile.openstreetmap.org",
+  'connect-src ' + [...connections].join(' '),
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+const template = (await readFile('dist/index.html', 'utf8')).replace(
+  '<head>',
+  () =>
+    '<head><meta http-equiv="Content-Security-Policy" content="' +
+    policy +
+    '"><meta name="referrer" content="strict-origin-when-cross-origin">',
+)
 const urls = []
 for (const [route, page] of Object.entries(routes)) {
   const file = routeFile(route)
@@ -87,7 +112,11 @@ for (const [route, page] of Object.entries(routes)) {
       '</script>'
   const html = template
     .replace(/<title>.*?<\/title>/, () => head)
-    .replace('<div id="root"></div>', () => '<div id="root">' + page.body + '</div>')
+    .replace('<div id="root"></div>', () =>
+      page.public
+        ? '<div id="root" data-prerendered-route="' + route + '">' + page.body + '</div>'
+        : '<div id="root"></div>',
+    )
   await writeFile('dist/' + file, html)
 }
 await writeFile('dist/robots.txt', 'User-agent: *\nAllow: /\nSitemap: ' + site + '/sitemap.xml\n')

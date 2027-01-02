@@ -11,7 +11,11 @@ export function serveClient(app, dist, origin) {
   const builtOrigin = template.match(/name="site-origin" content="([^"]+)"/)?.[1]
   const read = (file) => {
     const body = readFileSync(path.join(dist, file), 'utf8')
-    return builtOrigin ? body.replaceAll(builtOrigin, origin) : body
+    return builtOrigin
+      ? body
+          .replaceAll(builtOrigin, origin)
+          .replaceAll(builtOrigin.replace(/^http/, 'ws'), origin.replace(/^http/, 'ws'))
+      : body
   }
   const pages = new Map()
   const indexable = new Set(['/', '/issues', '/analytics', '/map'])

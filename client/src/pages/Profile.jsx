@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
 import { Camera, Save, Lock } from 'lucide-react'
+import { TYPES, MAX_MB } from '../components/issues/photos'
 import { usersApi } from '../api/index'
 import useAuthStore from '../store/authStore'
 import { Avatar, ErrorAlert, Spinner } from '../components/ui/index'
@@ -42,6 +43,11 @@ export default function Profile() {
   const handleAvatar = async (e) => {
     const file = e.target.files[0]
     if (!file) return
+    if (!TYPES.includes(file.type) || file.size > MAX_MB * 1024 * 1024) {
+      toast.error('Choose a JPEG, PNG or WebP photo up to 10 MiB.')
+      e.target.value = ''
+      return
+    }
     const fd = new FormData()
     fd.append('avatar', file)
     setUploadingAvatar(true)
@@ -79,8 +85,8 @@ export default function Profile() {
       setErrPw('New passwords do not match')
       return
     }
-    if (pw.newPassword.length < 8) {
-      setErrPw('Password must be at least 8 characters')
+    if (pw.newPassword.length < 8 || pw.newPassword.length > 128) {
+      setErrPw('Use a password between 8 and 128 characters')
       return
     }
     setSavingPw(true)
@@ -89,7 +95,8 @@ export default function Profile() {
         currentPassword: pw.currentPassword,
         newPassword: pw.newPassword,
       })
-      toast.success('Password changed!')
+      toast.success('Password changed. Sign in again.')
+      setUser(null)
       setPw({ currentPassword: '', newPassword: '', confirm: '' })
     } catch (e) {
       setErrPw(getErr(e))
@@ -120,7 +127,7 @@ export default function Profile() {
           <input
             ref={avatarRef}
             type="file"
-            accept="image/*"
+            accept={TYPES.join(',')}
             className="hidden"
             onChange={handleAvatar}
           />

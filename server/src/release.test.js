@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import mongoose from 'mongoose'
+import sharp from 'sharp'
 import { mapPin, reviewFields } from './services/issue.service.js'
 import { mapQuerySchema, updateIssueSchema } from './validators/issue.validator.js'
 
@@ -119,10 +120,11 @@ test(
     for (const cookie of registration.cookies)
       for (const attr of ['HttpOnly', 'Secure', 'Partitioned', 'SameSite=None'])
         assert.ok(cookie.includes(attr))
-    const user = cookies(registration)
+    let user = cookies(registration)
     const refresh = user.split('; ')[1]
     const restored = await request('/auth/session', refresh, 'POST')
     assert.equal(restored.data.email, account.email)
+    user = cookies(restored)
     assert.match(restored.cookies[0], /^accessToken=/)
     await request('/users/me', user, 'PATCH', {
       phone: '',
@@ -189,9 +191,10 @@ test(
     await request(comments, user, 'POST', { text: 'Confirmed', parentId: root.data._id }, 201)
     await request('/comments/' + root.data._id, mod, 'DELETE')
     assert.equal((await request(path)).data.commentsCount, 1)
+    let attempt = 0
     const cleanup = []
     t.mock.method(kit, 'upload', async ({ fileName }) => {
-      if (fileName.includes('bad')) throw new Error('simulated upload failure')
+      if (++attempt === 2) throw new Error('simulated upload failure')
       return {
         url: 'https://ik.imagekit.io/mock/photo.jpg',
         fileId: randomUUID(),
@@ -200,6 +203,9 @@ test(
       }
     })
     t.mock.method(kit, 'deleteFile', async (id) => cleanup.push(id))
+    const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer()
     const photos = (...names) => {
       const data = new FormData()
       for (const name of names)
@@ -207,13 +213,14 @@ test(
           'images',
           new Blob(
             [
+              jpeg,
               Buffer.alloc(
                 name === 'large'
                   ? 10 * 1024 * 1024 + 1
                   : name === 'boundary'
                     ? 10 * 1024 * 1024
-                    : 6000000,
-              ),
+                    : jpeg.length,
+              ).subarray(jpeg.length),
             ],
             { type: 'image/jpeg' },
           ),
@@ -276,9 +283,10 @@ test(
     const suspended = once(subscriber, 'account:suspended', { signal: AbortSignal.timeout(3000) })
     await request(target + '/suspend', mod, 'PATCH', { suspended: true })
     await suspended
-    await request('/users/me', user, 'GET', undefined, 403)
+    await request('/users/me', user, 'GET', undefined, 401)
     await request(target + '/suspend', mod, 'PATCH', { suspended: false })
-    await request('/users/me', user)
+    await request('/users/me', user, 'GET', undefined, 401)
+    user = cookies(await request('/auth/login', '', 'POST', account))
     const logout = await request('/auth/logout', user, 'POST')
     assert.ok(logout.cookies.every((c) => c.includes('Partitioned') && c.includes('1970')))
     assert.equal((await request('/auth/login', '', 'POST', account)).data.id, registration.data.id)

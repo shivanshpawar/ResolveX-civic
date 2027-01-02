@@ -2,7 +2,7 @@
 
 ResolveX is a civic issue tracker I built for reporting problems on a map and following repairs. When a streetlight goes out, check the map first. If a neighbour has already reported it, you can upvote their report or add a comment. Otherwise, drop a pin and attach a photo.
 
-[Architecture](#architecture) · [Run locally](#run-locally) · [Sample reports](DUMMY_ISSUES.md) · [All screenshots](images/screenshots)
+[Architecture](#architecture) · [Run locally](#run-locally) · [API](BACKEND_API_CONTRACT.md) · [Sample reports](DUMMY_ISSUES.md) · [All screenshots](images/screenshots)
 
 [![ResolveX complaint map with clustered pins, status filters and a list of 15 reports](images/screenshots/complaint-map.png)](images/screenshots/complaint-map.png)
 
@@ -38,7 +38,7 @@ ResolveX saves the report before uploading its photos. If an upload fails, **Ret
 | Area | Implementation |
 | --- | --- |
 | [Web app](client/src) | React, React Router, Zustand, Tailwind CSS and Vite |
-| [API](server/src/routes) | Node.js, Express, Zod and JWT sessions in HttpOnly cookies |
+| [API](server/src/routes) | Node.js, Express, Zod and MongoDB sessions with short-lived JWTs in HttpOnly cookies |
 | [Storage](server/src/models) | MongoDB with Mongoose, GeoJSON points for nearby searches and ImageKit for photos |
 | [Live updates](server/src/socket) | Socket.IO delivers pin changes, comments, votes and notifications. |
 | [Public pages](client/scripts/prerender.js) | The build generates HTML, metadata, robots.txt and a sitemap for the home page, feed, map and analytics. |
@@ -60,7 +60,8 @@ flowchart LR
     app <-->|/api/v1| api
     app -->|Request tiles| tiles["OpenStreetMap"]
     api -->|Saved changes| live
-    api <-->|Mongoose| db[(MongoDB)]
+    api <-->|Reports, votes and sessions| db[(MongoDB)]
+    live -->|Check session and role| db
     api -->|Upload and delete| photos["ImageKit"]
     api <-->|Address lookup| geo["Nominatim"]
 
@@ -74,6 +75,10 @@ flowchart LR
     class tiles,photos,geo external
 ```
 
+Each sign-in creates a [session](server/src/services/session.service.js). Signing out closes that session and its private socket. Changing a password signs out every device. The feed, map and analytics remain public.
+
+Each vote has a unique report and resident pair. The feed and analytics count these records so retries can’t add extra votes.
+
 MongoDB stores photo URLs and file IDs with each report. The browser loads the photos directly from ImageKit. The server handles [uploads and deletions](server/src/services/imagekit.service.js) and [address lookups](server/src/services/geocoder.js).
 
 ### How the map stays current
@@ -84,13 +89,13 @@ A report can change while the map is still loading. [`useMapPins`](client/src/ho
 
 ## Run locally
 
-You’ll need Node.js 22.x (22.13 or newer), npm, a running MongoDB instance or Atlas cluster, and an ImageKit account. The client and server have separate lockfiles.
+You’ll need Node.js 22.x (22.13 or newer), npm, a MongoDB 5.0+ database (local or Atlas), and an ImageKit account. The client and server have separate lockfiles.
 
 ### 1. Install dependencies
 
 ```sh
-git clone https://github.com/ShivanshPawar/ResolveX.git
-cd ResolveX
+git clone https://github.com/shivanshpawar/ResolveX-civic.git
+cd ResolveX-civic
 npm --prefix server ci
 npm --prefix client ci
 ```
@@ -131,7 +136,7 @@ Open [localhost:5173](http://localhost:5173). The [readiness endpoint](http://lo
 
 Register a resident account, then open [the map](http://localhost:5173/map) in one tab and [Report issue](http://localhost:5173/issues/new) in another. Try [the market pothole](DUMMY_ISSUES.md#issue-1) with the [matching photo](images/01-market-pothole.webp). Choose **Road & Pavement**, place a test pin, check the address and submit. The pin should appear in the first tab without a refresh.
 
-The [15 sample reports](DUMMY_ISSUES.md) are for manual testing. The app accepts JPEG, PNG and WebP files up to 10 MiB each. Camera capture and device location need browser permission on localhost or HTTPS.
+The [15 sample reports](DUMMY_ISSUES.md) are for manual testing. Use still JPEG, PNG or WebP images up to 25 megapixels and 10 MiB each. A report can have five photos with a combined upload limit of 20 MiB per request. The server re-encodes new uploads and removes embedded location metadata. Camera capture and device location need browser permission on localhost or HTTPS.
 
 <details>
 <summary>Create an administrator for moderation tests</summary>
@@ -162,10 +167,10 @@ npm --prefix client run format:check
 npm --prefix server run format:check
 ```
 
-The [API integration test](server/src/release.test.js) runs only when `TEST_MONGO_PORT` is set. Start a disposable MongoDB instance on `127.0.0.1` and use its port. The test creates a uniquely named database, exercises sessions, moderation and live pins, then drops that database. It mocks ImageKit.
+The [API](server/src/release.test.js) and [security](server/src/security.test.js) integration suites skip when `TEST_MONGO_PORT` is unset. Start a separate, disposable MongoDB instance bound to `127.0.0.1` and use its port below. Each suite creates a uniquely named test database and drops it when finished. The tests use fictional accounts and mock ImageKit. Never point them at a persistent database.
 
 ```powershell
-$env:TEST_MONGO_PORT = '27017'
+$env:TEST_MONGO_PORT = '27117'  # Replace with the disposable instance’s port
 try { npm --prefix server test } finally { Remove-Item Env:TEST_MONGO_PORT }
 ```
 

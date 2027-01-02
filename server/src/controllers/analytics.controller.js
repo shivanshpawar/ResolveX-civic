@@ -1,3 +1,4 @@
+import { rankByVotes } from '../services/publicViews.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import Issue from '../models/Issue.js'
 
@@ -58,10 +59,12 @@ export const getStatusDistribution = asyncHandler(async (_req, res) => {
 
 export const getTopIssues = asyncHandler(async (req, res) => {
   const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit)) || 10))
-  const issues = await Issue.find()
-    .sort({ upvotes: -1, commentsCount: -1, createdAt: -1 })
-    .limit(limit)
-    .select('title status category upvotes commentsCount createdAt')
+  const issues = await Issue.aggregate([
+    ...rankByVotes,
+    { $sort: { upvotes: -1, commentsCount: -1, createdAt: -1 } },
+    { $limit: limit },
+    { $project: { title: 1, status: 1, category: 1, upvotes: 1, commentsCount: 1, createdAt: 1 } },
+  ])
   return res.json({ success: true, data: issues })
 })
 

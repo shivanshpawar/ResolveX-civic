@@ -60,6 +60,11 @@ test('production app responds at root and separates liveness from database readi
   assert.match(root.contentType, built ? /text\/html/ : /application\/json/)
   assert.equal(ready.status, 503)
   assert.equal(health.status, 200)
+  assert.equal(health.headers['x-frame-options'], 'DENY')
+  assert.equal(health.headers['x-content-type-options'], 'nosniff')
+  assert.match(health.headers['strict-transport-security'], /max-age=31536000/)
+  assert.equal(health.headers['referrer-policy'], 'strict-origin-when-cross-origin')
+  assert.match(health.headers['content-security-policy'], /frame-ancestors 'none'/)
   assert.deepEqual(JSON.parse(health.body), {
     success: true,
     message: 'ResolveX backend is healthy',

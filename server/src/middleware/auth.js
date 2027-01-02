@@ -1,45 +1,27 @@
 import { StatusCodes } from 'http-status-codes'
 import ApiError from '../utils/ApiError.js'
-import { verifyAccessToken } from '../utils/tokens.js'
-import User from '../models/User.js'
+import { authenticate } from '../services/session.service.js'
+import { asyncHandler } from '../utils/asyncHandler.js'
 
-function extractBearerToken(authHeader = '') {
-  if (!authHeader.startsWith('Bearer ')) return null
-  return authHeader.slice(7)
-}
-
-export async function requireAuth(req, _res, next) {
-  const token = req.cookies?.accessToken || extractBearerToken(req.headers.authorization)
-  if (!token) {
-    return next(new ApiError(StatusCodes.UNAUTHORIZED, 'Authentication required'))
-  }
-
-  try {
-    const payload = verifyAccessToken(token)
-    const user = await User.findById(payload.sub).select('-passwordHash')
-    if (!user) return next(new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid session'))
-    if (user.suspended) return next(new ApiError(StatusCodes.FORBIDDEN, 'Account suspended'))
-    req.user = user
+function authorize(required) {
+  return asyncHandler(async (req, _res, next) => {
+    const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1]
+    const token = req.cookies?.accessToken || bearer
+    let auth
+    if (token) {
+      try {
+        auth = await authenticate(token)
+      } catch (error) {
+        if (required || error.statusCode !== 403) throw error
+      }
+    }
+    if (auth) req.user = auth.user
+    else if (required) throw new ApiError(401, 'Authentication required')
     return next()
-  } catch (_error) {
-    return next(new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid or expired token'))
-  }
+  })
 }
-
-export async function optionalAuth(req, _res, next) {
-  const token = req.cookies?.accessToken || extractBearerToken(req.headers.authorization)
-  if (!token) return next()
-
-  try {
-    const payload = verifyAccessToken(token)
-    const user = await User.findById(payload.sub).select('-passwordHash')
-    if (user && !user.suspended) req.user = user
-  } catch {
-    // Public issue reads should still work for visitors with no valid session.
-  }
-
-  return next()
-}
+export const requireAuth = authorize(true)
+export const optionalAuth = authorize(false)
 
 export function requireRole(...roles) {
   return (req, _res, next) => {

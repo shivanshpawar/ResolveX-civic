@@ -309,7 +309,7 @@ export default function IssueDetail() {
     }
     fetchIssue().finally(() => setLoading(false))
     fetchComments()
-  }, [id, fetchIssue, fetchComments])
+  }, [id, fetchIssue, fetchComments, user?.id, user?.role])
 
   useEffect(() => {
     if (loadError === 404) document.title = 'Issue Not Found | ResolveX'
@@ -365,7 +365,7 @@ export default function IssueDetail() {
     }
     setUpvoting(true)
     try {
-      const r = await issuesApi.upvote(id)
+      const r = await issuesApi.upvote(id, !hasUpvoted)
       const { upvoted, upvotes } = r.data.data
       setHasUpvoted(upvoted)
       setIssue((p) => (p ? { ...p, upvotes: upvotes ?? p.upvotes } : p))
@@ -405,8 +405,7 @@ export default function IssueDetail() {
   if (loadError) return <ErrorAlert message="Unable to load this report. Please try again later." />
   if (!issue) return null
 
-  const ownerId = issue.reportedBy?._id || issue.reportedBy
-  const isOwner = user && (user._id === ownerId || user.id === ownerId)
+  const isOwner = Boolean(user && issue.isOwner)
   const canChangeStatus = isMod()
   const canEdit = isOwner && !canChangeStatus
   const canDel = isOwner || user?.role === 'admin'

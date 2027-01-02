@@ -9,11 +9,19 @@ import ApiError from '../utils/ApiError.js'
 
 const allowedOrigins = new Set(env.clientOrigins)
 
+// Log paths without query strings, referrers, cookies or request bodies.
+morgan.token('request-path', (req) => req.originalUrl.split('?')[0])
 export const commonMiddlewares = [
   helmet({
+    frameguard: { action: 'deny' },
+    strictTransportSecurity:
+      env.nodeEnv === 'production' ? { maxAge: 31536000, includeSubDomains: false } : false,
     contentSecurityPolicy: {
       directives: {
-        'connect-src': ["'self'", env.clientUrl.replace(/^http/, 'ws')],
+        'connect-src': [
+          "'self'",
+          ...env.clientOrigins.flatMap((url) => [url, url.replace(/^http/, 'ws')]),
+        ],
         'img-src': [
           "'self'",
           'data:',
@@ -29,7 +37,7 @@ export const commonMiddlewares = [
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     crossOriginEmbedderPolicy: false,
   }),
-  morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'),
+  morgan(':method :request-path :status :response-time ms'),
 ]
 
 export const apiMiddlewares = [
@@ -57,15 +65,6 @@ export const apiMiddlewares = [
     }
     next()
   },
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 30,
-    standardHeaders: true,
-    legacyHeaders: false,
-    skipSuccessfulRequests: true,
-    skip: (req) => !['/v1/auth/login', '/v1/auth/register'].includes(req.path),
-    message: { success: false, message: 'Too many sign-in attempts. Try again later.' },
-  }),
   mongoSanitize(),
   hpp(),
   rateLimit({

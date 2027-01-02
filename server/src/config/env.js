@@ -15,6 +15,14 @@ if (!['lax', 'strict', 'none'].includes(cookieSameSite)) {
   throw new Error('COOKIE_SAME_SITE must be one of: lax, strict, none')
 }
 
+// Older deployments may still specify 24h. Enforce the access lifetime cap here.
+function accessLifetime(value = '15m') {
+  const match = /^(\d+)([smhd])$/.exec(value)
+  if (!match || !Number(match[1]))
+    throw new Error('JWT_ACCESS_EXPIRES needs a positive duration such as 15m')
+  return Math.min(900, Number(match[1]) * { s: 1, m: 60, h: 3600, d: 86400 }[match[2]])
+}
+
 const publicUrl = process.env.CLIENT_URL?.trim()
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -26,7 +34,7 @@ const env = {
   mongodbUri: process.env.MONGODB_URI,
   jwtAccessSecret: process.env.JWT_ACCESS_SECRET,
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
-  jwtAccessExpires: process.env.JWT_ACCESS_EXPIRES || '24h',
+  accessSeconds: accessLifetime(process.env.JWT_ACCESS_EXPIRES || '15m'),
   jwtRefreshExpires: process.env.JWT_REFRESH_EXPIRES || '7d',
   cookieSameSite,
   geocoder: process.env.GEOCODER_URL ?? 'https://nominatim.openstreetmap.org/reverse',

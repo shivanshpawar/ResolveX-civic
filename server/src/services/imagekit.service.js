@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import imageKit from '../config/imagekit.js'
 
-export async function uploadIssueImage({ file, issueId, userId }) {
+export async function uploadIssueImage({ file, issueId }) {
   const folder = `/resolvex/issues/${issueId}`
-  const fileName = `${Date.now()}-${userId}-${file.originalname.replace(/\s+/g, '-')}`
+  const fileName = randomUUID() + '.' + file.format
 
   const uploaded = await imageKit.upload({
     file: file.buffer,
@@ -12,15 +13,25 @@ export async function uploadIssueImage({ file, issueId, userId }) {
     tags: ['resolvex', 'issue-image'],
   })
 
-  return {
-    url: uploaded.url,
-    fileId: uploaded.fileId,
-    thumbnailUrl: imageKit.url({
-      src: uploaded.url,
-      transformation: [{ width: 320, height: 220, crop: 'at_max' }],
-    }),
-    name: uploaded.name,
-    size: uploaded.size || 0,
+  try {
+    if (!uploaded?.fileId || !uploaded.url)
+      throw new Error('Image provider returned an incomplete upload')
+    return {
+      url: uploaded.url,
+      fileId: uploaded.fileId,
+      thumbnailUrl: imageKit.url({
+        src: uploaded.url,
+        transformation: [{ width: 320, height: 220, crop: 'at_max' }],
+      }),
+      name: uploaded.name,
+      size: uploaded.size || 0,
+    }
+  } catch (error) {
+    if (uploaded?.fileId)
+      await deleteImageByFileId(uploaded.fileId).catch(() =>
+        console.error('Could not remove unpublished image'),
+      )
+    throw error
   }
 }
 

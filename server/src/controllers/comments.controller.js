@@ -1,3 +1,4 @@
+import { commentView } from '../services/publicViews.js'
 import { StatusCodes } from 'http-status-codes'
 import Comment from '../models/Comment.js'
 import Issue from '../models/Issue.js'
@@ -26,7 +27,7 @@ export const getCommentsByIssue = asyncHandler(async (req, res) => {
     .populate('userId', USER_SELECT)
     .sort({ createdAt: 1 })
     .lean()
-  return res.json({ success: true, data: comments })
+  return res.json({ success: true, data: comments.map((c) => commentView(c, req.user)) })
 })
 
 export const createComment = asyncHandler(async (req, res) => {
@@ -59,8 +60,14 @@ export const createComment = asyncHandler(async (req, res) => {
     })
   }
 
-  if (io) io.to(`issue:${issue._id}`).emit('comment:created', { issueId: issue._id, comment })
-  return res.status(StatusCodes.CREATED).json({ success: true, data: comment })
+  if (io)
+    io.to(`issue:${issue._id}`).emit('comment:created', {
+      issueId: issue._id,
+      commentId: comment._id,
+    })
+  return res
+    .status(StatusCodes.CREATED)
+    .json({ success: true, data: commentView(comment, req.user) })
 })
 
 export const updateComment = asyncHandler(async (req, res) => {
@@ -75,8 +82,11 @@ export const updateComment = asyncHandler(async (req, res) => {
   await comment.save()
   await comment.populate('userId', USER_SELECT)
   if (io)
-    io.to(`issue:${comment.issueId}`).emit('comment:updated', { issueId: comment.issueId, comment })
-  return res.json({ success: true, data: comment })
+    io.to(`issue:${comment.issueId}`).emit('comment:updated', {
+      issueId: comment.issueId,
+      commentId: comment._id,
+    })
+  return res.json({ success: true, data: commentView(comment, req.user) })
 })
 
 export const deleteComment = asyncHandler(async (req, res) => {

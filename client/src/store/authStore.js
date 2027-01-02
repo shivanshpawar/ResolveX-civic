@@ -5,7 +5,7 @@ import { authApi } from '../api/index'
 let authRevision = 0
 
 async function verifiedUser(response, registered = false) {
-  const user = (await authApi.session()).data.data
+  const user = (await authApi.session({ fresh: true })).data.data
   if (!user || user.id !== response.data.data.id) {
     throw new Error(
       (registered ? 'Account created. ' : '') +

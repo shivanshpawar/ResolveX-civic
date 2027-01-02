@@ -1,4 +1,5 @@
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '../utils/passwords.js'
+import { replacePassword } from '../services/session.service.js'
 import env from '../config/env.js'
 import { connectDb } from '../config/db.js'
 import User from '../models/User.js'
@@ -17,13 +18,12 @@ async function resetPassword() {
 
   await connectDb(env.mongodbUri)
 
-  const user = await User.findOne({ email })
+  const user = await User.findOne({ email }).select('+passwordHash')
   if (!user) {
     throw new Error(`No user exists for ${email}`)
   }
 
-  user.passwordHash = await bcrypt.hash(password, 12)
-  await user.save()
+  await replacePassword(user, await hashPassword(password))
 
   console.log(`Password reset for ${user.email}`)
 }
@@ -31,6 +31,6 @@ async function resetPassword() {
 resetPassword()
   .then(() => process.exit(0))
   .catch((error) => {
-    console.error('reset:password failed', error.message)
+    console.error('reset:password failed', error.name)
     process.exit(1)
   })

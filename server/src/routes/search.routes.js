@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { requireAuth } from '../middleware/auth.js'
+import { requireAuth, optionalAuth } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import {
   createSavedSearch,
@@ -17,7 +17,7 @@ import {
 
 const router = Router()
 
-router.get('/', validate(searchQuerySchema), searchIssues)
+router.get('/', optionalAuth, validate(searchQuerySchema), searchIssues)
 router.get('/suggestions', validate(suggestionsQuerySchema), searchSuggestions)
 router.get('/saved', requireAuth, listSavedSearches)
 router.post('/saved', requireAuth, validate(createSavedSearchSchema), createSavedSearch)

@@ -30,8 +30,8 @@ export function publishIssue(io, issue, action = 'updated') {
   const issueId = String(issue._id)
   const room = io.to(`issue:${issueId}`)
   if (action === 'deleted') room.emit('issue:deleted', { issueId })
-  else if (action === 'created') io.emit('issue:created', { issueId, issue })
-  else room.emit('issue:updated', { issueId, issue })
+  else if (action === 'created') io.emit('issue:created', { issueId })
+  else room.emit('issue:updated', { issueId })
   io.to('public-map').emit('map:change', {
     issueId,
     pin: action === 'deleted' ? null : mapPin(issue),

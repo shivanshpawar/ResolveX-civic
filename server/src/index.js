@@ -8,6 +8,12 @@ import { initSocket } from './socket/index.js'
 async function bootstrap() {
   assertRequiredEnv()
   await connectDb(env.mongodbUri)
+  // Refuse traffic until the unique vote key and session expiry index are ready.
+  await Promise.all([
+    mongoose.model('Upvote').init(),
+    mongoose.model('Session').init(),
+    mongoose.model('User').init(),
+  ])
 
   const server = http.createServer(app)
   const io = initSocket(server, env.clientOrigins)
@@ -44,6 +50,6 @@ async function bootstrap() {
 }
 
 bootstrap().catch((error) => {
-  console.error('Failed to boot server', error)
+  console.error('Failed to boot server', error.name, error.code)
   process.exit(1)
 })

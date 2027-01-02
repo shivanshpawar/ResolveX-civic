@@ -1,3 +1,4 @@
+import { shouldHydrate } from '../src/config/hydration.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
@@ -29,6 +30,13 @@ test(
     const robots = readFileSync(output('robots.txt'), 'utf8')
     for (const [route, page] of Object.entries(pages)) {
       const html = readFileSync(output(routeFile(route)), 'utf8')
+      assert.ok(
+        html.includes('http-equiv="Content-Security-Policy"') &&
+          html.indexOf('Content-Security-Policy') < html.indexOf('<script'),
+      )
+      assert.ok(html.includes("script-src 'self'") && !html.includes('*.onrender.com'))
+      const marker = html.match(/data-prerendered-route="([^"]+)"/)?.[1]
+      assert.equal(marker, page.public ? route : undefined)
       const origin = html.match(/name="site-origin" content="([^"]+)"/)?.[1]
       assert.ok(origin && robots.includes(origin + '/sitemap.xml'))
       assert.ok(html.includes('<title>' + page.title + '</title>'), route)
@@ -54,6 +62,15 @@ test(
 
 test('static rewrites exist and serve the report form before the wildcard', () => {
   const blueprint = readFileSync(new URL('../../render.yaml', import.meta.url), 'utf8')
+  for (const header of [
+    'Strict-Transport-Security',
+    'X-Frame-Options',
+    'X-Content-Type-Options',
+    'Referrer-Policy',
+    'Content-Security-Policy',
+  ])
+    assert.ok(blueprint.includes('name: ' + header))
+  assert.ok(blueprint.includes("frame-ancestors 'none'"))
   for (const route of Object.keys(pages)) {
     if (route === '/' || route === '*') continue
     const source = route.replace(':id', '*')
@@ -61,4 +78,22 @@ test('static rewrites exist and serve the report form before the wildcard', () =
     assert.ok(blueprint.replace(/\r?\n +/g, '\n').includes(rule), source)
   }
   assert.ok(blueprint.indexOf('source: /issues/new') < blueprint.indexOf('source: /issues/*'))
+})
+
+test('an index fallback only hydrates on its matching route', () => {
+  const root = { hasChildNodes: () => true, dataset: { prerenderedRoute: '/' } }
+  for (const url of [
+    '/issues',
+    '/map?status=new',
+    '/analytics',
+    '/login',
+    '/issues/new',
+    '/issues/123',
+    '/profile',
+  ]) {
+    const path = new URL(url, 'https://example.test').pathname
+    assert.equal(shouldHydrate(root, path), false)
+  }
+  assert.equal(shouldHydrate(root, '/'), true)
+  assert.equal(shouldHydrate({ ...root, hasChildNodes: () => false }, '/'), false)
 })

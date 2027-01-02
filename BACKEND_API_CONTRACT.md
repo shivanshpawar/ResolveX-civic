@@ -1,7 +1,6 @@
 # ResolveX Backend API Contract
 
-Base URL: `http://localhost:5000/api/v1`  
-Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoints.
+The development API runs at `http://localhost:5000/api/v1`. Browser requests include credentials. Both `accessToken` and `refreshToken` are HttpOnly cookies. A trusted browser origin is required for cross-site credentialed writes.
 
 ## Response Envelope
 
@@ -43,7 +42,7 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
 }
 ```
 
-- Returns: `data` = `{ id, email, fullName, role, avatarUrl }`
+The response contains the signed-in user's profile. Each IP can submit 10 registration attempts per 15 minutes, including successful registrations. Passwords must be well-formed Unicode and 8–128 UTF-16 code units long.
 
 ### `POST /auth/login`
 
@@ -57,17 +56,21 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
 }
 ```
 
-- Returns: user summary in `data`
+Sign-in creates a separate session per device and returns the profile in `data`. Login has an independent quota of 20 failed requests per IP every 15 minutes.
+
+### `POST /auth/session`
+
+Returns the current profile or `data: null` for a guest. With an expired access cookie and a valid refresh cookie, this endpoint rotates the refresh token. Use it on page load and before retrying a protected request once.
 
 ### `POST /auth/refresh`
 
-- Access: Public (requires `refreshToken` cookie)
-- Returns: `{ success: true }` and refreshes `accessToken` cookie
+Rotates both cookies and returns `{ "success": true }`. Access lasts up to 15 minutes. The refresh lifetime defaults to seven days from sign-in. Rotation preserves the original expiry time.
+
+Both endpoints can return 409 if another request just rotated the same cookie. The losing response sets no cookies. Wait for the winning response and use `/auth/session` with current cookies. Reuse outside the three-second overlap revokes that login. An invalid refresh returns 401 on `/auth/refresh`.
 
 ### `POST /auth/logout`
 
-- Access: Public
-- Returns: `{ success: true, message: "Logged out" }`
+Revokes the current session, disconnects its sockets and clears both cookies. Other devices remain signed in.
 
 ### `GET /auth/me`
 
@@ -78,6 +81,16 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
 
 ## Issues
 
+A public report includes its ID, title, description, category, public status, address, coordinates, dates, counts, `hasUpvoted` and `isOwner`. The display profile in `reportedBy` has only `fullName` and `avatarUrl` when available. Public photos include `url` and `thumbnailUrl`. The owner and staff also receive the per-report image `id` for deletion and any applicable rejection reason. Internal reviewer and ImageKit fields stay on the server.
+
+### `GET /issues/map`
+
+Pass the previous `meta.nextCursor` as `cursor` until the server returns null. Each public pin contains `_id`, title, category, status, latitude and longitude. Compare `meta.revision` to the `map:join` acknowledgement to detect changes during the initial load.
+
+### `POST /issues/reverse-geocode`
+
+Sign-in is required. Send numeric `latitude` and `longitude` and read the suggested address from `data.location`.
+
 ### `GET /issues`
 
 - Access: Public
@@ -87,7 +100,7 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
   - `status`
   - `search` (Mongo text search)
   - `sort` = `newest | oldest | most_upvoted`
-  - `userId` (filter by reporter)
+  - `userId` (own reports or staff access only)
 - Returns:
   - `data`: issue array
   - `meta`: pagination
@@ -99,7 +112,7 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
 
 ### `POST /issues`
 
-- Access: Auth required
+- Access: Signed-in resident with the `user` role
 - Body:
 
 ```json
@@ -115,13 +128,12 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
 
 ### `PATCH /issues/:id`
 
-- Access: Owner or `moderator/admin`
-- Body (partial):
+Owners can edit their reports. Only moderators and administrators can review a report or set a rejection reason. The following is a staff request.
+
 
 ```json
 {
-  "status": "in_progress",
-  "rejectionReason": "optional"
+  "status": "in_progress"
 }
 ```
 
@@ -137,30 +149,26 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
   - `lng` (required)
   - `radiusKm` (default 5)
 
-### `POST /issues/:id/upvote`
+### `PUT /issues/:id/upvote` and `DELETE /issues/:id/upvote`
 
-- Access: Auth required
-- Behavior: toggle
-- Returns:
+Use PUT to add a vote and DELETE to remove it. Both require sign-in and can be retried. POST still adds a vote for older clients. Clients that relied on toggling must switch to explicit methods.
 
 ```json
 {
   "success": true,
-  "data": { "upvoted": true }
+  "data": { "upvoted": true, "upvotes": 12 }
 }
 ```
 
 ### `POST /issues/:id/images`
 
-- Access: Owner or admin
-- Content-Type: `multipart/form-data`
-- Field: `images` (1-5 files)
-- Allowed: jpeg/jpg/png/webp, max 5MB each
-- Returns uploaded image metadata (`url`, `fileId`, `thumbnailUrl`, etc.)
+Owners, moderators and administrators can send up to five `images` parts as multipart form data, with a maximum of five saved images per report. Use still JPEG, PNG or WebP files up to 25 megapixels, 10 MiB each and 20 MiB per batch. The response contains only photo URLs and thumbnails. Reload the report to get the image IDs.
 
-### `DELETE /issues/:id/images/:fileId`
+Report and avatar uploads share a limit of 12 attempts per account per 15 minutes. Invalid images return 400, oversized requests 413, exhausted quotas 429 and busy workers 503.
 
-- Access: Owner or admin
+### `DELETE /issues/:id/images/:imageId`
+
+The owner, a moderator or an administrator can remove one image using the `id` returned on the report. The server also accepts the legacy file identifier on records where it matches.
 
 ---
 
@@ -169,7 +177,7 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
 ### `GET /comments/issue/:issueId`
 
 - Access: Public
-- Returns issue comments in created order
+Comments appear in creation order. Each carries an `isOwner` flag. The `userId` field holds a display profile or null for a deleted comment.
 
 ### `POST /comments/issue/:issueId`
 
@@ -237,11 +245,13 @@ Auth style: httpOnly cookies (`accessToken`, `refreshToken`) set by auth endpoin
 }
 ```
 
+Changing the password revokes every session on the account. Sign in again with the new password.
+
 ### `POST /users/me/avatar`
 
 - Access: Auth required
 - Content-Type: `multipart/form-data`
-- Field: `avatar` (single image)
+- Field: `avatar` (one image under the same format, byte and pixel limits as report photos)
 
 ### `GET /users/me/dashboard`
 
@@ -391,40 +401,15 @@ Admin route prefix: `/admin`
 
 ---
 
-## Realtime Socket Events
+## Socket.IO events
 
-Server emits:
+Connect with credentials from a trusted origin. Guest sockets can follow public changes. Private rooms are assigned by the server after session validation. The client cannot choose a recipient or staff role.
 
-- `issue:created`
-- `issue:updated`
-- `comment:created`
-- `comment:updated`
-- `comment:deleted`
-- `upvote:changed`
+| Subscription | Events and payload |
+| --- | --- |
+| All clients | `issue:created` carries the new issue ID. |
+| `map:join` and `map:leave` | `map:change` carries an issue ID and a public pin, or null for removal. |
+| `issue:join` and `issue:leave` with a 24-digit hexadecimal report ID | `issue:updated`, `issue:deleted`, `comment:created`, `comment:updated` and `comment:deleted` carry IDs. Refetch the corresponding resource. `upvote:changed` includes the total. |
+| Authenticated session | `notification:new` goes to the recipient. Staff events require the current role. `account:suspended` precedes disconnection. |
 
-Client room convention:
-
-- Join room via `issue:{issueId}` (socket layer)
-
----
-
-## Role & Permission Clarification
-
-If you see:
-
-```json
-{
-  "success": false,
-  "message": "Insufficient permissions",
-  "details": null
-}
-```
-
-it means the logged-in user does not satisfy route role guard.
-
-For your tested endpoints:
-
-- `PATCH /admin/users/:id/role` -> **admin only**
-- `PATCH /admin/users/:id/suspend` -> **admin only**
-
-Use `GET /auth/me` to confirm current `role`.
+A guest connection receives `session:anonymous`. When access expires, the server disconnects the socket. Recheck `/auth/session` before reconnecting for private events.

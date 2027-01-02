@@ -37,7 +37,6 @@ const issueSchema = new mongoose.Schema(
     },
     reportedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     images: { type: [issueImageSchema], default: [] },
-    upvotes: { type: Number, default: 0 },
     commentsCount: { type: Number, default: 0 },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedAt: { type: Date, default: null },
@@ -51,6 +50,5 @@ issueSchema.index({ title: 'text', description: 'text', location: 'text' })
 issueSchema.index({ locationGeo: '2dsphere' })
 issueSchema.index({ createdAt: -1 })
 issueSchema.index({ status: 1, createdAt: -1 })
-issueSchema.index({ upvotes: -1, createdAt: -1 })
 
 export default mongoose.model('Issue', issueSchema)

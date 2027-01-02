@@ -13,7 +13,7 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   body: z.object({
     email: z.email(),
-    password: z.string().min(1),
+    password: z.string().min(1).max(1024),
   }),
   params: z.object({}).optional(),
   query: z.object({}).optional(),

@@ -28,19 +28,36 @@ export function useNotificationSocket() {
 
     let cancelled = false
     let socket
+    let retriedAnonymous = false
     const handleNotification = (notification) => {
       if (notification.type === 'account_role_changed') useAuthStore.getState().init()
       pushNotification(notification)
       showNotificationToast(notification)
     }
 
+    const renew = async (reason) => {
+      if (reason !== 'io server disconnect' && reason !== 'anonymous') return
+      // Some browsers send cookies on HTTPS but block them on socket handshakes.
+      // Try once per expired credential, then retain public updates and HTTP notifications.
+      if (reason === 'anonymous' && retriedAnonymous) return
+      retriedAnonymous = reason === 'anonymous'
+      await useAuthStore.getState().init()
+      if (!cancelled && useAuthStore.getState().user?.id === userId) {
+        if (socket.connected) socket.disconnect()
+        socket.connect()
+      }
+    }
+    const anonymous = () => renew('anonymous')
     const onSuspended = () => useAuthStore.getState().setUser(null)
     const refresh = () => useNotifStore.getState().fetch()
     import('../socket/index')
       .then(({ connectSocket }) => {
         if (cancelled) return
         socket = connectSocket()
+        if (socket.connected) socket.disconnect().connect()
         socket.on('connect', refresh)
+        socket.on('disconnect', renew)
+        socket.on('session:anonymous', anonymous)
         socket.on('account:suspended', onSuspended)
         socket.on('notification:new', handleNotification)
       })
@@ -52,6 +69,8 @@ export function useNotificationSocket() {
       cancelled = true
       socket?.off('notification:new', handleNotification)
       socket?.off('connect', refresh)
+      socket?.off('disconnect', renew)
+      socket?.off('session:anonymous', anonymous)
       socket?.off('account:suspended', onSuspended)
       socket?.disconnect()
       useNotifStore.getState().reset()

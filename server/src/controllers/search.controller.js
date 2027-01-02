@@ -1,3 +1,4 @@
+import { issueViews, rankByVotes } from '../services/publicViews.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import Issue from '../models/Issue.js'
 import SavedSearch from '../models/SavedSearch.js'
@@ -37,16 +38,26 @@ export const searchIssues = asyncHandler(async (req, res) => {
   if (query) mongoQuery = mongoQuery.select({ score: { $meta: 'textScore' } })
 
   const [results, total] = await Promise.all([
-    mongoQuery
-      .sort(sortMap[sort] || sortMap.relevance)
-      .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit),
+    sort === 'upvotes'
+      ? Issue.aggregate([
+          { $match: filter },
+          ...rankByVotes,
+          { $sort: { upvotes: -1, createdAt: -1 } },
+          { $skip: (safePage - 1) * safeLimit },
+          { $limit: safeLimit },
+        ])
+      : mongoQuery
+          .lean()
+          .sort(sortMap[sort] || sortMap.relevance)
+          .skip((safePage - 1) * safeLimit)
+          .limit(safeLimit),
     Issue.countDocuments(filter),
   ])
 
+  await Issue.populate(results, { path: 'reportedBy', select: 'fullName avatarUrl' })
   return res.json({
     success: true,
-    data: results,
+    data: await issueViews(results, req.user),
     meta: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) },
   })
 })

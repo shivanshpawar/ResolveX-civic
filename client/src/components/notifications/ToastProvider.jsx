@@ -44,7 +44,9 @@ export default function ToastProvider() {
       bodyClassName={() =>
         'm-0 flex flex-1 items-start px-3.5 py-3 text-sm font-semibold leading-snug text-slate-700 break-words [overflow-wrap:anywhere]'
       }
-      progressClassName={({ type }) => cn('!h-1', PROGRESS_STYLES[type] || PROGRESS_STYLES.default)}
+      progressClassName={({ type, defaultClassName }) =>
+        cn(defaultClassName, '!h-1', PROGRESS_STYLES[type] || PROGRESS_STYLES.default)
+      }
     />
   )
 }

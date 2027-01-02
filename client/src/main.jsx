@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import { shouldHydrate } from './config/hydration.js'
 import App from './App.jsx'
 import './index.css'
 
@@ -10,5 +11,5 @@ const app = (
   </React.StrictMode>
 )
 
-if (root.hasChildNodes()) ReactDOM.hydrateRoot(root, app)
+if (shouldHydrate(root, window.location.pathname)) ReactDOM.hydrateRoot(root, app)
 else ReactDOM.createRoot(root).render(app)

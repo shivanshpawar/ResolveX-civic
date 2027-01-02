@@ -278,7 +278,7 @@ export default function IssuesPage() {
       ),
     )
     try {
-      const r = await issuesApi.upvote(issueId)
+      const r = await issuesApi.upvote(issueId, !wasUpvoted)
       const { upvoted: confirmed, upvotes } = r.data.data
       setUpvoted((p) => ({ ...p, [issueId]: confirmed }))
       setIssues((p) =>
